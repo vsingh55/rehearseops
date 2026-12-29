@@ -1,0 +1,43 @@
+# Private planning docs & local notes — NEVER commit
+.private/
+
+# Secrets, API keys, signing keys, and environment files
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.ed25519
+*.pub
+secrets/
+.virtax-state/
+
+# Local runtime state, SQLite databases, and generated proof bundles
+data/
+proofs/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Python environments, caches, and build artifacts
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# OS / Editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
