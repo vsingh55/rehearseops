@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  {% if has_active %}
+  <meta http-equiv="refresh" content="5">
+  {% endif %}
+  <title>{% block title %}RehearseOps{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <strong>RehearseOps</strong>
+      <span>v{{ version }} · local dashboard (127.0.0.1)</span>
+    </div>
+    <nav class="nav" aria-label="Main navigation">
+      <a href="/" class="{{ 'active' if active_nav == 'overview' else '' }}">Overview</a>
+      <a href="/points" class="{{ 'active' if active_nav == 'points' else '' }}">Points &amp; Retention</a>
+      <a href="/api/runs" class="mono">JSON API</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    RehearseOps · Air-gapped recovery proofs &amp; upgrade rehearsals for Virtax microVMs
+  </footer>
+</body>
+</html>

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Points & Retention · RehearseOps{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Managed Points &amp; Retention</h1>
+  {% if actions_enabled %}
+  <div class="actions-row">
+    <form method="post" action="/actions/verify" class="actions-row">
+      <label for="target-select">Target:</label>
+      <select id="target-select" name="target">
+        {% for t in targets %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="primary">Run Verify Drill</button>
+    </form>
+    <form method="post" action="/actions/reap">
+      <button type="submit">Reap Orphans</button>
+    </form>
+  </div>
+  {% else %}
+  <p class="muted">Read-only mode (pass live Virtax credentials when starting <span class="mono">rehearseops serve</span> to enable triggers).</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div tabindex="0" role="region" aria-labelledby="points-caption" class="table-wrapper">
+    <table>
+      <caption id="points-caption">Tracked Points</caption>
+      <thead>
+        <tr>
+          <th scope="col">Point ID</th>
+          <th scope="col">Target</th>
+          <th scope="col">Created</th>
+          <th scope="col">Disks</th>
+          <th scope="col">Retention</th>
+          <th scope="col">Reason</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in points %}
+        <tr>
+          <th scope="row" class="mono">{{ p.id }}</th>
+          <td data-label="Target">{{ p.target }}</td>
+          <td data-label="Created" class="mono">{{ p.made }}</td>
+          <td data-label="Disks">{{ p.disk_count }}</td>
+          <td data-label="Retention">
+            <span class="badge {{ 'badge-pass' if p.action == 'keep' else 'badge-warn' }}">{{ p.action }}</span>
+          </td>
+          <td data-label="Reason">{{ p.reason }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="muted">No Points recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

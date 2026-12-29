@@ -284,5 +284,24 @@ def verify_proof(
     raise typer.Exit(code=1)
 
 
+@app.command()
+def serve(
+    config: Annotated[Path, typer.Option("--config", "-c")] = Path("rehearseops.yaml"),
+    host: Annotated[str, typer.Option("--host")] = "127.0.0.1",
+    port: Annotated[int, typer.Option("--port")] = 8787,
+    read_only: Annotated[bool, typer.Option("--read-only")] = False,
+) -> None:
+    """Serve the local RehearseOps dashboard (binds 127.0.0.1 by default)."""
+    import uvicorn
+
+    from rehearseops.web.app import create_app
+
+    cfg = load_config(config)
+    factory = None if read_only else _make_adapter
+    web_app = create_app(cfg, adapter_factory=factory)
+    console.print(f"[green]Serving RehearseOps dashboard[/green] on http://{host}:{port}")
+    uvicorn.run(web_app, host=host, port=port, log_level="info")
+
+
 if __name__ == "__main__":
     app()

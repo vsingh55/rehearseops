@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Overview · RehearseOps{% endblock %}
+{% block content %}
+<section class="kpi-grid" aria-label="Summary metrics">
+  <div class="card">
+    <div class="kpi-label">Total Drills</div>
+    <div class="kpi-value">{{ kpis.total_drills }}</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Pass Rate</div>
+    <div class="kpi-value {{ 'pass' if kpis.pass_rate >= 90 else 'warn' }}">{{ kpis.pass_rate }}%</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Median Clone RTO</div>
+    <div class="kpi-value">
+      {% if kpis.median_rto_ms is not none %}{{ kpis.median_rto_ms }} ms{% else %}—{% endif %}
+    </div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Air-Gap Status</div>
+    <div class="kpi-value {{ 'pass' if kpis.latest_airgap == 'VERIFIED' else ('fail' if kpis.latest_airgap == 'BREACH' else '') }}">
+      {{ kpis.latest_airgap }}
+    </div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Uncleaned Orphans</div>
+    <div class="kpi-value {{ 'pass' if kpis.orphan_count == 0 else 'fail' }}">{{ kpis.orphan_count }}</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Latest CoW Delta</div>
+    <div class="kpi-value">
+      {% if kpis.latest_pool_delta is not none %}
+        {{ "%.1f"|format(kpis.latest_pool_delta / 1048576) }} MiB
+      {% else %}—{% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="card chart-wrap">
+  <h2 id="rto-chart-title">Clone RTO Trend (last {{ chart.points|length }} drills)</h2>
+  {% if chart.has_data %}
+  <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-labelledby="rto-chart-title">
+    {% for tick in chart.y_ticks %}
+      <line x1="{{ chart.pad_l }}" y1="{{ tick.y }}" x2="{{ chart.width - chart.pad_r }}" y2="{{ tick.y }}" class="chart-axis"></line>
+      <text x="4" y="{{ tick.y + 4 }}" class="chart-label">{{ tick.label }}</text>
+    {% endfor %}
+    <polyline points="{{ chart.polyline }}" class="chart-line"></polyline>
+    {% for pt in chart.points %}
+      <circle cx="{{ pt.x }}" cy="{{ pt.y }}" r="4.5" class="{{ 'chart-dot-pass' if pt.verdict == 'pass' else 'chart-dot-fail' }}">
+        <title>{{ pt.id }} ({{ pt.kind }}): {{ pt.rto_ms }} ms — {{ pt.verdict }}</title>
+      </circle>
+    {% endfor %}
+  </svg>
+  {% else %}
+  <p class="muted">No drill RTO timings recorded yet. Run <span class="mono">rehearseops verify</span> or <span class="mono">rehearseops canary</span>.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div tabindex="0" role="region" aria-labelledby="runs-caption" class="table-wrapper">
+    <table>
+      <caption id="runs-caption">Recent Drills</caption>
+      <thead>
+        <tr>
+          <th scope="col">Run ID</th>
+          <th scope="col">Kind</th>
+          <th scope="col">Target</th>
+          <th scope="col">Verdict</th>
+          <th scope="col">RTO (ms)</th>
+          <th scope="col">Cleanup</th>
+          <th scope="col">Proof</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in runs %}
+        <tr>
+          <th scope="row" class="mono"><a href="/runs/{{ r.id }}">{{ r.id }}</a></th>
+          <td data-label="Kind">{{ r.kind }}</td>
+          <td data-label="Target">{{ r.target }}</td>
+          <td data-label="Verdict">
+            {% set v = r.verdict or r.state %}
+            <span class="badge {{ 'badge-pass' if v == 'pass' else ('badge-fail' if v == 'fail' else 'badge-warn') }}">{{ v }}</span>
+          </td>
+          <td data-label="RTO (ms)" class="mono">
+            {% if r.rto_ms is not none %}{{ "%.1f"|format(r.rto_ms) }}{% else %}—{% endif %}
+          </td>
+          <td data-label="Cleanup">{{ 'Verified' if r.cleanup_verified else 'Pending' }}</td>
+          <td data-label="Proof" class="mono">
+            {% if r.proof_id %}{{ r.proof_id[:12] }}…{% else %}—{% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="7" class="muted">No drills recorded yet.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

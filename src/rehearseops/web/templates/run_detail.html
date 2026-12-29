@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block title %}{{ run.id }} · RehearseOps{% endblock %}
+{% block content %}
+<section class="card">
+  <p><a href="/">← Back to overview</a></p>
+  <h1 class="mono">{{ run.id }}</h1>
+  <div class="actions-row">
+    {% set v = run.verdict or run.state %}
+    <span class="badge {{ 'badge-pass' if v == 'pass' else ('badge-fail' if v == 'fail' else 'badge-warn') }}">{{ v }}</span>
+    <span class="muted">Kind: <strong>{{ run.kind }}</strong></span>
+    <span class="muted">Target: <strong>{{ run.target }}</strong></span>
+    <span class="muted">Point: <span class="mono">{{ run.point_id or '—' }}</span></span>
+    <span class="muted">Cleanup: <strong>{{ 'Verified' if run.cleanup_verified else 'Unverified' }}</strong></span>
+  </div>
+  {% if run.error %}
+  <p class="fail"><strong>Error:</strong> {{ run.error }}</p>
+  {% endif %}
+  {% if run.canary_command %}
+  <p class="muted">Canary command: <span class="mono">{{ run.canary_command }}</span></p>
+  {% endif %}
+</section>
+
+<div class="two-col">
+  <section class="card">
+    <h2>Ed25519 Proof Verification</h2>
+    {% if verification %}
+      <p>
+        <span class="badge {{ 'badge-pass' if verification.valid else 'badge-fail' }}">
+          {{ 'SIGNATURE VALID' if verification.valid else 'INVALID / TAMPERED' }}
+        </span>
+      </p>
+      <p class="muted">{{ verification.reason }}</p>
+      <p class="mono">SHA-256: {{ verification.proof_id }}</p>
+      <p class="mono">Signer : {{ verification.pubkey_fingerprint[:24] }}…</p>
+      <div class="actions-row">
+        <a href="/proofs/{{ proof.proof_id }}/bundle.json">bundle.json</a>
+        <a href="/proofs/{{ proof.proof_id }}/bundle.sig">bundle.sig</a>
+        <a href="/proofs/{{ proof.proof_id }}/report.md">report.md</a>
+        <a href="/proofs/{{ proof.proof_id }}/report.html">report.html</a>
+      </div>
+    {% else %}
+      <p class="muted">No signed proof attached to this run.</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Timing Breakdown (ms)</h2>
+    <div tabindex="0" role="region" aria-label="Timing breakdown" class="table-wrapper">
+      <table>
+        <thead><tr><th>Stage</th><th>Duration (ms)</th></tr></thead>
+        <tbody>
+          {% for label, key in [('Capture','capture_ms'),('Disk Copy','copy_ms'),('Boot','boot_ms'),('Air-Gap Check','airgap_ms'),('Canary Action','action_ms'),('Probes','probe_ms'),('Teardown','teardown_ms'),('Clone RTO','rto_ms')] %}
+            {% if run[key] is not none %}
+            <tr><th scope="row">{{ label }}</th><td class="mono">{{ "%.1f"|format(run[key]) }}</td></tr>
+            {% endif %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<section class="card">
+  <div tabindex="0" role="region" aria-labelledby="airgap-caption" class="table-wrapper">
+    <table>
+      <caption id="airgap-caption">Empirical eBPF Air-Gap Proof Matrix</caption>
+      <thead>
+        <tr>
+          <th scope="col">Target</th>
+          <th scope="col">Expected</th>
+          <th scope="col">Actual</th>
+          <th scope="col">Result</th>
+          <th scope="col">ms</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in airgap_checks %}
+        <tr>
+          <th scope="row" class="mono">{{ c.name }}</th>
+          <td data-label="Expected">{{ c.detail.expected }}</td>
+          <td data-label="Actual">{{ c.detail.actual }}</td>
+          <td data-label="Result">
+            <span class="badge {{ 'badge-pass' if c.passed else 'badge-fail' }}">{{ 'PASS' if c.passed else 'BREACH' }}</span>
+          </td>
+          <td data-label="ms" class="mono">{{ "%.1f"|format(c.duration_ms) }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="muted">No air-gap checks recorded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if diff %}
+<section class="card">
+  <h2>Upgrade Canary Diff</h2>
+  <p>
+    Files: <strong>+{{ diff.fs_added|length }}</strong> added ·
+    <strong>-{{ diff.fs_removed|length }}</strong> removed ·
+    <strong>~{{ diff.fs_modified|length }}</strong> modified ·
+    Ports: +{{ diff.ports_added }} / -{{ diff.ports_removed }} ·
+    HTTP latency delta: <strong>{{ diff.http_latency_delta_pct if diff.http_latency_delta_pct is not none else 'n/a' }}%</strong>
+  </p>
+  {% if diff.probe_regressions %}
+    <p class="fail"><strong>Probe Regressions:</strong> {{ diff.probe_regressions|join(', ') }}</p>
+  {% endif %}
+  {% if diff.sql_changes and diff.sql_changes.changed %}
+    <p class="warn"><strong>SQL Schema Changed:</strong> <span class="mono">{{ diff.sql_changes.before }}</span> → <span class="mono">{{ diff.sql_changes.after }}</span></p>
+  {% endif %}
+  {% if diff.fs_added %}
+    <p><strong>Added files:</strong> <span class="mono">{{ diff.fs_added|join(', ') }}</span></p>
+  {% endif %}
+  {% if diff.fs_modified %}
+    <div tabindex="0" role="region" aria-label="Modified files" class="table-wrapper">
+      <table>
+        <thead><tr><th>Path</th><th>Before SHA-256</th><th>After SHA-256</th></tr></thead>
+        <tbody>
+          {% for f in diff.fs_modified %}
+          <tr>
+            <th scope="row" class="mono">{{ f.path }}</th>
+            <td class="mono">{{ f.before[:16] }}…</td>
+            <td class="mono">{{ f.after[:16] }}…</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="card">
+  <div tabindex="0" role="region" aria-labelledby="probes-caption" class="table-wrapper">
+    <table>
+      <caption id="probes-caption">Baseline &amp; Post-Change Probes</caption>
+      <thead>
+        <tr>
+          <th scope="col">Probe</th>
+          <th scope="col">Phase</th>
+          <th scope="col">Kind</th>
+          <th scope="col">Result</th>
+          <th scope="col">ms</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in baseline_probes + post_probes %}
+        <tr>
+          <th scope="row" class="mono">{{ p.name }}</th>
+          <td data-label="Phase">{{ p.phase }}</td>
+          <td data-label="Kind">{{ p.kind }}</td>
+          <td data-label="Result">
+            <span class="badge {{ 'badge-pass' if p.passed else 'badge-fail' }}">{{ 'PASS' if p.passed else 'FAIL' }}</span>
+          </td>
+          <td data-label="ms" class="mono">{{ "%.1f"|format(p.duration_ms) }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="muted">No application probes executed.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Event Timeline</h2>
+  <ul>
+    {% for e in events %}
+      <li><span class="mono muted">{{ e.ts }}</span> <strong>[{{ e.step }}]</strong> {{ e.message }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

@@ -1,0 +1,83 @@
+# RehearseOps demo policy — targets the self-contained Postgres 16 + HTTP API microVM.
+# SHA-256 of `/etc/rehearseops-marker` = sha256("rehearseops-demo-marker-v1\n")
+
+db_path: data/rehearseops.db
+
+cluster:
+  api_env: VIRTAX_API
+  key_env: VIRTAX_API_KEY
+  pool_max_used_pct: 85.0
+  pool_min_free_bytes: 2147483648
+  max_concurrent_drills: 1
+  label_prefix: rehearseops
+
+signing:
+  key_path: data/keys/rehearseops.key
+  public_key_path: data/keys/rehearseops.pub
+  proofs_dir: proofs
+
+notifications:
+  discord_webhook_env: DISCORD_WEBHOOK_URL
+  notify_on_pass: false
+  notify_on_fail: true
+
+targets:
+  - name: demo-pg
+    machine: rehearseops-demo-prod
+    kind: postgres
+    retention:
+      keep_last: 5
+      keep_daily: 7
+      keep_weekly: 4
+      protect_tags:
+        - pinned
+        - pre-release
+    airgap:
+      verify_enabled: true
+      probe_urls:
+        - "http://1.1.1.1/"
+      forbidden_tcp:
+        - "1.1.1.1:443"
+      dns_server: "1.1.1.1"
+      dns_name: "example.com"
+      check_source_machine_ip: true
+      check_loopback: true
+      timeout_s: 4.0
+    probes:
+      - name: api-health
+        kind: http
+        url: "http://127.0.0.1:8000/health"
+        expected_status: 200
+        body_contains: "ok"
+      - name: api-items
+        kind: http
+        url: "http://127.0.0.1:8000/items"
+        expected_status: 200
+        body_contains: "10000"
+      - name: pg-row-count
+        kind: postgres_query
+        sql: "SELECT count(*) FROM items;"
+        user: demo
+        database: demo
+        min_int_value: 10000
+      - name: marker-sha256
+        kind: fs_sha256
+        path: "/etc/rehearseops-marker"
+        expected_sha256: "8a272ce97a527a632e7ea8b7d198b4d1fc4b28dbf68487f547f911145939012c"
+      - name: pg-port
+        kind: port_listening
+        port: 5432
+      - name: api-port
+        kind: port_listening
+        port: 8000
+    canary:
+      watch_paths:
+        - "/app"
+        - "/etc/rehearseops-marker"
+      watch_ports: true
+      sql_schema_check: "SELECT version FROM schema_version WHERE id = 1;"
+      sql_user: demo
+      sql_database: demo
+      http_latency_probe_name: "api-items"
+      http_regression_max_pct: 50.0
+      command_timeout_s: 120.0
