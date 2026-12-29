@@ -52,22 +52,32 @@ async def run_probe(
         )
 
     if isinstance(probe, HttpProbe):
-        script = (
-            f"# HTTP_PROBE:{probe.url}\n"
-            'python3 -c "'
-            "import sys, time, urllib.request, urllib.error; "
-            "t0=time.perf_counter(); "
+        py_script = (
+            "import sys, time, urllib.error, urllib.request\n"
+            "url = sys.argv[1]\n"
+            "timeout_s = float(sys.argv[2])\n"
+            "t0 = time.perf_counter()\n"
             "try:\n"
-            f"  r=urllib.request.urlopen({probe.url!r}, timeout={probe.timeout_s:.1f}); "
-            "  body=r.read(4096).decode('utf-8','replace'); code=r.status\n"
+            "    with urllib.request.urlopen(url, timeout=timeout_s) as r:\n"
+            "        body = r.read(4096).decode('utf-8', 'replace')\n"
+            "        code = r.status\n"
             "except urllib.error.HTTPError as e:\n"
-            "  body=e.read(4096).decode('utf-8','replace'); code=e.code\n"
-            "ms=(time.perf_counter()-t0)*1000.0; "
-            "print(f'{code}|{ms:.2f}|{body.replace(chr(10), \" \")[:200]}')"
-            '"'
+            "    body = e.read(4096).decode('utf-8', 'replace')\n"
+            "    code = e.code\n"
+            "ms = (time.perf_counter() - t0) * 1000.0\n"
+            "snippet = body.replace('\\n', ' ')[:200]\n"
+            "print(f'{code}|{ms:.2f}|{snippet}')\n"
         )
         res = await adapter.exec_command(
-            machine_id, ["sh", "-c", script], timeout_s=probe.timeout_s + 5.0
+            machine_id,
+            [
+                "python3",
+                "-c",
+                f"# HTTP_PROBE:{probe.url}\n{py_script}",
+                probe.url,
+                str(probe.timeout_s),
+            ],
+            timeout_s=probe.timeout_s + 5.0,
         )
         status: int | None = None
         latency_ms = res.duration_ms
@@ -83,6 +93,14 @@ async def run_probe(
         passed = status == probe.expected_status
         if passed and probe.body_contains is not None:
             passed = probe.body_contains in body
+        detail_dict: dict[str, object] = {
+            "url": probe.url,
+            "status": status,
+            "expected_status": probe.expected_status,
+            "body_snippet": body[:200],
+        }
+        if res.stderr.strip():
+            detail_dict["stderr"] = res.stderr.strip()[:200]
         return ProbeResult(
             phase=phase,
             name=probe.name,
@@ -90,12 +108,7 @@ async def run_probe(
             passed=passed,
             duration_ms=latency_ms,
             exit_code=res.exit_code,
-            detail={
-                "url": probe.url,
-                "status": status,
-                "expected_status": probe.expected_status,
-                "body_snippet": body[:200],
-            },
+            detail=detail_dict,
         )
 
     if isinstance(probe, PostgresQueryProbe):

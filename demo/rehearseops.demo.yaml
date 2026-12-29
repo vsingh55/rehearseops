@@ -42,7 +42,7 @@ targets:
       dns_name: "example.com"
       check_source_machine_ip: true
       check_loopback: true
-      timeout_s: 4.0
+      timeout_s: 2.0
     probes:
       - name: api-health
         kind: http

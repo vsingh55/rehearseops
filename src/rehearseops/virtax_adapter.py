@@ -205,7 +205,11 @@ class VirtaxAdapter:
         pool = await self._client.cluster.pool()
         totals = await self._client.cluster.totals()
         nodes = await self._client.cluster.nodes()
-        alive_workers = sum(1 for m in nodes.members if getattr(m, "health", None) == "alive")
+        alive_workers = sum(
+            1
+            for m in nodes.members
+            if isinstance(m, virtax.Worker) and getattr(m, "health", None) == "alive"
+        )
         volumes = tuple(
             PoolVolumeInfo(
                 name=str(v.volume),
@@ -228,7 +232,15 @@ class VirtaxAdapter:
         )
 
     async def get_machine(self, machine_ref: str) -> MachineInfo:
-        return _to_machine_info(await self._client.machine.get(machine_ref))
+        if machine_ref.startswith("mch_"):
+            return _to_machine_info(await self._client.machine.get(machine_ref))
+        try:
+            return _to_machine_info(await self._client.machine.get(machine_ref))
+        except virtax.Missing:
+            for machine in await self._client.machine.list():
+                if machine.name == machine_ref:
+                    return _to_machine_info(machine)
+            raise
 
     async def list_machines(self, *, labels: Mapping[str, str] | None = None) -> list[MachineInfo]:
         machines = await self._client.machine.list(labels=labels)
@@ -256,7 +268,15 @@ class VirtaxAdapter:
         return info
 
     async def get_point(self, point_ref: str) -> PointInfo:
-        return _to_point_info(await self._client.point.get(point_ref))
+        if point_ref.startswith("pnt_"):
+            return _to_point_info(await self._client.point.get(point_ref))
+        try:
+            return _to_point_info(await self._client.point.get(point_ref))
+        except virtax.Missing:
+            for point in await self._client.point.list():
+                if point.name == point_ref:
+                    return _to_point_info(point)
+            raise
 
     async def list_points(
         self,

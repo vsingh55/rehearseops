@@ -6,6 +6,9 @@ export POSTGRES_USER=demo
 export POSTGRES_DB=demo
 export POSTGRES_HOST_AUTH_METHOD=trust
 
+mkdir -p /var/run/postgresql
+chown postgres:postgres /var/run/postgresql
+
 if [[ ! -s "${PGDATA}/PG_VERSION" ]]; then
   mkdir -p "${PGDATA}"
   chown -R postgres:postgres "${PGDATA}"

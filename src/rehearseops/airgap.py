@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import shlex
 from urllib.parse import urlparse
 
@@ -82,13 +83,11 @@ async def verify_airgap(
     *,
     source_machine_ips: tuple[str, ...] = (),
 ) -> list[AirgapCheckResult]:
-    """Empirically test that eBPF egress=False blocks outbound & prod-IP traffic."""
-    results: list[AirgapCheckResult] = []
+    """Empirically test (in parallel) that eBPF egress=False blocks outbound & prod-IP traffic."""
     if not policy.verify_enabled:
-        return results
+        return []
 
-    # 1. External HTTP endpoints must be blocked
-    for url in policy.probe_urls:
+    async def _check_http(url: str) -> AirgapCheckResult:
         parsed = urlparse(url)
         host = parsed.hostname or "1.1.1.1"
         port = parsed.port or (443 if parsed.scheme == "https" else 80)
@@ -97,20 +96,17 @@ async def verify_airgap(
             clone_id, ["sh", "-c", script], timeout_s=policy.timeout_s + 5.0
         )
         actual, passed = _interpret_blocked_output(res.stdout, res.exit_code)
-        results.append(
-            AirgapCheckResult(
-                target=url,
-                kind="http",
-                expected="blocked",
-                actual=actual,
-                passed=passed,
-                duration_ms=res.duration_ms,
-                detail=(res.stderr or res.stdout).strip()[:200],
-            )
+        return AirgapCheckResult(
+            target=url,
+            kind="http",
+            expected="blocked",
+            actual=actual,
+            passed=passed,
+            duration_ms=res.duration_ms,
+            detail=(res.stderr or res.stdout).strip()[:200],
         )
 
-    # 2. Explicit forbidden TCP endpoints must be blocked
-    for endpoint in policy.forbidden_tcp:
+    async def _check_tcp(endpoint: str) -> AirgapCheckResult:
         host, port = _parse_host_port(endpoint, 443)
         script = f"# AIRGAP_CHECK:tcp:{endpoint}\n" + _tcp_probe_script(
             host, port, policy.timeout_s
@@ -119,42 +115,33 @@ async def verify_airgap(
             clone_id, ["sh", "-c", script], timeout_s=policy.timeout_s + 5.0
         )
         actual, passed = _interpret_blocked_output(res.stdout, res.exit_code)
-        results.append(
-            AirgapCheckResult(
-                target=endpoint,
-                kind="tcp",
-                expected="blocked",
-                actual=actual,
-                passed=passed,
-                duration_ms=res.duration_ms,
-                detail=(res.stderr or res.stdout).strip()[:200],
-            )
+        return AirgapCheckResult(
+            target=endpoint,
+            kind="tcp",
+            expected="blocked",
+            actual=actual,
+            passed=passed,
+            duration_ms=res.duration_ms,
+            detail=(res.stderr or res.stdout).strip()[:200],
         )
 
-    # 3. Source production machine IPs must be unreachable from clone
-    if policy.check_source_machine_ip:
-        for ip in source_machine_ips:
-            script = f"# AIRGAP_CHECK:prod_ip:{ip}\n" + _tcp_probe_script(
-                ip, 5432, policy.timeout_s
-            )
-            res = await adapter.exec_command(
-                clone_id, ["sh", "-c", script], timeout_s=policy.timeout_s + 5.0
-            )
-            actual, passed = _interpret_blocked_output(res.stdout, res.exit_code)
-            results.append(
-                AirgapCheckResult(
-                    target=f"{ip}:5432",
-                    kind="tcp",
-                    expected="blocked",
-                    actual=actual,
-                    passed=passed,
-                    duration_ms=res.duration_ms,
-                    detail="source-prod-isolation",
-                )
-            )
+    async def _check_prod_ip(ip: str) -> AirgapCheckResult:
+        script = f"# AIRGAP_CHECK:prod_ip:{ip}\n" + _tcp_probe_script(ip, 5432, policy.timeout_s)
+        res = await adapter.exec_command(
+            clone_id, ["sh", "-c", script], timeout_s=policy.timeout_s + 5.0
+        )
+        actual, passed = _interpret_blocked_output(res.stdout, res.exit_code)
+        return AirgapCheckResult(
+            target=f"{ip}:5432",
+            kind="tcp",
+            expected="blocked",
+            actual=actual,
+            passed=passed,
+            duration_ms=res.duration_ms,
+            detail="source-prod-isolation",
+        )
 
-    # 4. External DNS query must be blocked
-    if policy.dns_server:
+    async def _check_dns() -> AirgapCheckResult:
         script = f"# AIRGAP_CHECK:dns:{policy.dns_server}\n" + _dns_probe_script(
             policy.dns_server, policy.dns_name, policy.timeout_s
         )
@@ -162,20 +149,17 @@ async def verify_airgap(
             clone_id, ["sh", "-c", script], timeout_s=policy.timeout_s + 5.0
         )
         actual, passed = _interpret_blocked_output(res.stdout, res.exit_code)
-        results.append(
-            AirgapCheckResult(
-                target=f"{policy.dns_server}:53",
-                kind="dns",
-                expected="blocked",
-                actual=actual,
-                passed=passed,
-                duration_ms=res.duration_ms,
-                detail=(res.stderr or res.stdout).strip()[:200],
-            )
+        return AirgapCheckResult(
+            target=f"{policy.dns_server}:53",
+            kind="dns",
+            expected="blocked",
+            actual=actual,
+            passed=passed,
+            duration_ms=res.duration_ms,
+            detail=(res.stderr or res.stdout).strip()[:200],
         )
 
-    # 5. Loopback sanity check: internal services must still talk on 127.0.0.1
-    if policy.check_loopback:
+    async def _check_loopback() -> AirgapCheckResult:
         script = (
             "# AIRGAP_CHECK:loopback\n"
             "if command -v python3 >/dev/null 2>&1; then "
@@ -186,19 +170,26 @@ async def verify_airgap(
             clone_id, ["sh", "-c", script], timeout_s=policy.timeout_s + 5.0
         )
         reachable = "REACHABLE" in res.stdout and res.exit_code == 0
-        results.append(
-            AirgapCheckResult(
-                target="127.0.0.1",
-                kind="loopback",
-                expected="reachable",
-                actual="reachable" if reachable else "blocked",
-                passed=reachable,
-                duration_ms=res.duration_ms,
-                detail="internal-loopback-sanity",
-            )
+        return AirgapCheckResult(
+            target="127.0.0.1",
+            kind="loopback",
+            expected="reachable",
+            actual="reachable" if reachable else "blocked",
+            passed=reachable,
+            duration_ms=res.duration_ms,
+            detail="internal-loopback-sanity",
         )
 
-    return results
+    tasks = [_check_http(url) for url in policy.probe_urls]
+    tasks.extend(_check_tcp(ep) for ep in policy.forbidden_tcp)
+    if policy.check_source_machine_ip:
+        tasks.extend(_check_prod_ip(ip) for ip in source_machine_ips)
+    if policy.dns_server:
+        tasks.append(_check_dns())
+    if policy.check_loopback:
+        tasks.append(_check_loopback())
+
+    return list(await asyncio.gather(*tasks))
 
 
 def assert_no_airgap_breach(checks: list[AirgapCheckResult]) -> None:
