@@ -46,6 +46,20 @@ Restored a real `668,096 B` AES-256-CBC/PBKDF2 encrypted `pg_dump` (`SHA-256: 93
 | **Total Cold-DR RTO** *(vs latest Point-Clone `9,733.71 ms`)* | **14,155.91 (`1.45×`)** |
 | **Pool Delta** | **64 MiB** (`67,108,864 B`) |
 
+## Fork-Safe Secret Isolation Drill (`T1-B`, Virtax `0.1.27`, Dec 30, 2026)
+
+Run `verify-20261230T145726Z-e934bf14` (Virtax build `c4473dc9b62ba4b2`, proof `13a40236f8f262a59f86284e7eb5ee9c80da9b1c9f47218543dbbfe20398c03b`):
+
+| Stage / Check | Measured Result |
+| :--- | :--- |
+| `capture` / `copy` / `boot` | `925.06 ms` / `638.65 ms` / `2,708.40 ms` |
+| `airgap` (5/5 parallel checks) | `2,548.77 ms` (`PASS`) |
+| `broker_lease` (`http://169.254.170.2/lease`) | `408.93 ms` (`403 EPHEMERAL_CLONE_DENIED`, prod got `200 OK`) |
+| `inherited_file` (`/run/rehearseops/lease.json`) | `304.70 ms` (`absent`, prod file intact) |
+| `scrub_receipt` (`/run/rehearseops/scrub-receipt.json`) | `305.75 ms` (`after-start-from-point`, `removed=1`, matching clone ID) |
+| `baseline` (6/6 probes) / `teardown` | `2,280.78 ms` / `2,250.54 ms` |
+| **Total RTO** / **Cleanup** | **`11,734.88 ms`** / `True` (`0` orphans) |
+
 ## Live `SIGKILL` Crash-Recovery Proof (Dec 30, 2026)
 
 Sent `kill -9` mid-drill to `verify-20261230T141317Z-69415eeb` right after `Booted air-gapped clone mch_eca2d5f3248424fa758f in 1215.5 ms.` (bypassing Python `finally:`):

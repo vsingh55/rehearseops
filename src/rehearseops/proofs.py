@@ -309,6 +309,24 @@ def render_markdown_report(payload: dict[str, Any], proof_id: str, pub_fp: str) 
             f"| {item.get('actual')} | **{res}** |"
         )
 
+    sec_items = payload.get("secret_isolation_evidence") or []
+    if sec_items:
+        lines.extend(
+            [
+                "",
+                "## Secret Isolation Verification (HostService + GuestService)",
+                "",
+                "| Check | Expected | Actual | Result |",
+                "| :--- | :--- | :--- | :--- |",
+            ]
+        )
+        for item in sec_items:
+            res = "PASS" if item.get("passed") else "FAIL"
+            lines.append(
+                f"| `{item.get('kind')}:{item.get('target')}` | {item.get('expected')} "
+                f"| {item.get('actual')} | **{res}** |"
+            )
+
     lines.extend(
         [
             "",

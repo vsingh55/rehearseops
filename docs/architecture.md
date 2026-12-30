@@ -50,6 +50,14 @@ flowchart LR
    - Serializes canonical sorted-key UTF-8 JSON (`bundle.json`), computes `proof_id = sha256(bundle.json)`, signs with Ed25519 (`bundle.sig`, private key `0600`), and generates `report.md` + `report.html`.
    - `rehearseops verify-proof <bundle> --pubkey <pub>` verifies integrity completely offline without Virtax access.
 
+## Optional Fork-Safe Identity & Secret Isolation (`services/`, `secret_isolation.py`)
+
+Uses **both** Virtax extension APIs to stop clones from inheriting or requesting production secrets:
+
+1. **Host Service (`services/rehearseops-broker`):** Runs on workers at a link-local overlay IP (e.g., `169.254.170.2:80`) and calls Virtax's `Hosted.WhoIs(remoteIP)` RPC over `--worker=`. Machines carrying `rehearseops.ephemeral=true` or `rehearseops.managed=true` receive `403 EPHEMERAL_CLONE_DENIED` (sandbox mode `?mode=sandbox` returns mock tokens only); authorized prod machines receive short-lived HMAC-SHA256 leases.
+2. **Guest Service (`services/rehearseops-scrub`):** Implements `virtax.init.Guest` (`Configure` + `Hook`) over its Unix socket and registers `hooks = ["after-start-from-point"]`. The instant Virtax boots a clone from a `Point`, `virtax-init` calls `Hook(HOOK_AFTER_START_FROM_POINT)`, wiping configured `scrub_paths` (e.g. `/run/rehearseops/lease.json`) and writing an atomic JSON receipt with the clone's new `machine_id`.
+3. **Fail-closed check (`secret_isolation.py`):** Right after `airgap` passes (before probes or canary commands), RehearseOps queries `broker_url`, checks every `forbidden_paths` entry is absent, and validates `expect_scrub_receipt`. Any leak or missing scrub raises `SecretLeakError`, aborts immediately, destroys the clone, and records evidence in the signed bundle.
+
 ## Optional Offsite Cold-DR Mode (`offsite.py`)
 
 When invoked with `rehearseops verify --source offsite`, RehearseOps skips `machine.capture` and instead:

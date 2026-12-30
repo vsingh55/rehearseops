@@ -171,11 +171,20 @@ def create_app(
             runs = store.list_runs(limit=40)
             orphans = store.uncleaned_resources()
             latest_airgap = "n/a"
+            latest_secret_isolation = "n/a"
             for r in runs:
                 probes = store.get_run_probes(str(r["id"]))
-                ag = [p for p in probes if p["phase"] == "airgap"]
-                if ag:
-                    latest_airgap = "VERIFIED" if all(p["passed"] for p in ag) else "BREACH"
+                if latest_airgap == "n/a":
+                    ag = [p for p in probes if p["phase"] == "airgap"]
+                    if ag:
+                        latest_airgap = "VERIFIED" if all(p["passed"] for p in ag) else "BREACH"
+                if latest_secret_isolation == "n/a":
+                    si = [p for p in probes if p["phase"] == "secret_isolation"]
+                    if si:
+                        latest_secret_isolation = (
+                            "VERIFIED" if all(p["passed"] for p in si) else "LEAK"
+                        )
+                if latest_airgap != "n/a" and latest_secret_isolation != "n/a":
                     break
 
         total = len(runs)
@@ -213,6 +222,7 @@ def create_app(
                     "median_offsite_rto_ms": median_offsite_rto,
                     "offsite_count": len(offsite_rto_values),
                     "latest_airgap": latest_airgap,
+                    "latest_secret_isolation": latest_secret_isolation,
                     "orphan_count": len(orphans),
                     "latest_pool_used": latest_pool,
                     "latest_pool_delta": latest_delta,
@@ -235,6 +245,7 @@ def create_app(
             latest_pt_rto = store.latest_point_rto_ms(str(run["target"]))
 
         airgap_checks = [p for p in probes if p["phase"] == "airgap"]
+        secret_isolation_checks = [p for p in probes if p["phase"] == "secret_isolation"]
         baseline_probes = [p for p in probes if p["phase"] == "baseline"]
         post_probes = [p for p in probes if p["phase"] == "post_change"]
         source_mode = str(run.get("source_mode") or "point")
@@ -267,6 +278,7 @@ def create_app(
                 "rto_comparison": rto_comparison,
                 "events": events,
                 "airgap_checks": airgap_checks,
+                "secret_isolation_checks": secret_isolation_checks,
                 "baseline_probes": baseline_probes,
                 "post_probes": post_probes,
                 "diff": diff,

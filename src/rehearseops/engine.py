@@ -6,7 +6,7 @@ import asyncio
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
@@ -22,6 +22,7 @@ from rehearseops.models import (
     ProbeResult,
     RunKind,
     RunState,
+    SecretIsolationCheckResult,
     Verdict,
 )
 from rehearseops.notify import send_notification
@@ -29,6 +30,11 @@ from rehearseops.offsite import inject_and_restore, stage_offsite_backup
 from rehearseops.probes import run_all_probes
 from rehearseops.proofs import ProofBundleInfo, write_signed_bundle
 from rehearseops.reaper import ephemeral_labels, reap_orphans
+from rehearseops.secret_isolation import (
+    SecretLeakError,
+    assert_no_secret_leak,
+    verify_secret_isolation,
+)
 from rehearseops.virtax_adapter import ClusterAdapter
 
 ProgressCallback = Callable[[str, str], None]
@@ -53,6 +59,7 @@ class DrillOutcome:
     proof: ProofBundleInfo | None
     source_mode: str = "point"
     offsite_meta: dict[str, Any] | None = None
+    secret_isolation_checks: list[SecretIsolationCheckResult] = field(default_factory=list)
     error: str | None = None
 
 
@@ -176,6 +183,7 @@ async def execute_drill(
     copied_disk_ids: list[str] = []
     network_id: str | None = None
     airgap_checks: list[AirgapCheckResult] = []
+    secret_isolation_checks: list[SecretIsolationCheckResult] = []
     baseline_probes: list[ProbeResult] = []
     post_probes: list[ProbeResult] = []
     diff: DiffReport | None = None
@@ -349,6 +357,24 @@ async def execute_drill(
             on_progress,
         )
 
+        # Step 7b: Optional fork-safe HostService + GuestService secret isolation check
+        if target.secret_isolation is not None and target.secret_isolation.verify_enabled:
+            secret_isolation_checks = await verify_secret_isolation(
+                adapter, clone_id, target.secret_isolation
+            )
+            store.record_secret_isolation_results(run_id, secret_isolation_checks)
+            assert_no_secret_leak(secret_isolation_checks)
+            _emit(
+                store,
+                run_id,
+                "secret_isolation",
+                (
+                    f"Secret isolation verified ({len(secret_isolation_checks)}/"
+                    f"{len(secret_isolation_checks)} checks passed)."
+                ),
+                on_progress,
+            )
+
         # Measure pool usage while clone is live (captures CoW delta)
         live_snap = await adapter.cluster_snapshot()
         pool_after = live_snap.pool_used_bytes
@@ -452,6 +478,11 @@ async def execute_drill(
         final_state = RunState.ABORTED
         error_msg = str(exc)
         _emit(store, run_id, "airgap", error_msg, on_progress, level="error")
+    except SecretLeakError as exc:
+        verdict = Verdict.FAIL
+        final_state = RunState.ABORTED
+        error_msg = str(exc)
+        _emit(store, run_id, "secret_isolation", error_msg, on_progress, level="error")
     except (asyncio.CancelledError, KeyboardInterrupt):
         verdict = Verdict.ABORTED
         final_state = RunState.ABORTED
@@ -526,6 +557,18 @@ async def execute_drill(
                 "delta_bytes": pool_delta,
             },
             "airgap_evidence": airgap_payload,
+            "secret_isolation_evidence": [
+                {
+                    "target": c.target,
+                    "kind": c.kind,
+                    "expected": c.expected,
+                    "actual": c.actual,
+                    "passed": c.passed,
+                    "duration_ms": round(c.duration_ms, 2),
+                    "detail": c.detail,
+                }
+                for c in secret_isolation_checks
+            ],
             "probes": all_probes_payload,
             "diff_summary": diff.to_dict() if diff is not None else None,
             "offsite_metadata": None,
@@ -597,6 +640,7 @@ async def execute_drill(
         cleanup_verified=cleanup_verified,
         proof=proof_info,
         source_mode="point",
+        secret_isolation_checks=secret_isolation_checks,
         error=error_msg,
     )
 
@@ -835,6 +879,11 @@ async def execute_offsite_drill(
         final_state = RunState.ABORTED
         error_msg = str(exc)
         _emit(store, run_id, "airgap", error_msg, on_progress, level="error")
+    except SecretLeakError as exc:
+        verdict = Verdict.FAIL
+        final_state = RunState.ABORTED
+        error_msg = str(exc)
+        _emit(store, run_id, "secret_isolation", error_msg, on_progress, level="error")
     except (asyncio.CancelledError, KeyboardInterrupt):
         verdict = Verdict.ABORTED
         final_state = RunState.ABORTED

@@ -55,6 +55,15 @@ targets:
       http_latency_probe_name: "api-items"
       http_regression_max_pct: 50.0
       command_timeout_s: 120.0
+    # Optional fork-safe secret isolation (HostService + GuestService; see services/README.md)
+    secret_isolation:
+      verify_enabled: true
+      broker_url: "http://169.254.170.2/lease"
+      expect_denied_status: 403
+      expect_denied_error: "EPHEMERAL_CLONE_DENIED"
+      forbidden_paths: ["/run/rehearseops/lease.json"]
+      expect_scrub_receipt: "/run/rehearseops/scrub-receipt.json"
+      timeout_s: 5.0
     # Optional cold-DR section used only with `rehearseops verify --source offsite`
     offsite:
       kind: pg_dump_encrypted        # pg_dump_file | pg_dump_encrypted | restic_repo

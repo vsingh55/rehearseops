@@ -150,6 +150,17 @@ class AirgapCheckResult:
 
 
 @dataclass(frozen=True)
+class SecretIsolationCheckResult:
+    target: str
+    kind: str  # broker_lease | inherited_file | scrub_receipt
+    expected: str  # denied | absent | scrubbed
+    actual: str  # denied | leaked | absent | present | scrubbed | missing | error
+    passed: bool
+    duration_ms: float
+    detail: str = ""
+
+
+@dataclass(frozen=True)
 class ProbeResult:
     phase: str  # airgap | baseline | post_change
     name: str

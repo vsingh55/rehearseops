@@ -148,6 +148,40 @@
   </div>
 </section>
 
+{% if secret_isolation_checks %}
+<section class="card">
+  <div tabindex="0" role="region" aria-labelledby="secret-iso-caption" class="table-wrapper">
+    <table>
+      <caption id="secret-iso-caption">Fork-Safe Secret Isolation Matrix (HostService + GuestService)</caption>
+      <thead>
+        <tr>
+          <th scope="col">Check</th>
+          <th scope="col">Expected</th>
+          <th scope="col">Actual</th>
+          <th scope="col">Result</th>
+          <th scope="col">Detail</th>
+          <th scope="col">ms</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in secret_isolation_checks %}
+        <tr>
+          <th scope="row" class="mono">{{ c.name }}</th>
+          <td data-label="Expected">{{ c.detail.expected }}</td>
+          <td data-label="Actual">{{ c.detail.actual }}</td>
+          <td data-label="Result">
+            <span class="badge {{ 'badge-pass' if c.passed else 'badge-fail' }}">{{ 'PASS' if c.passed else 'LEAK' }}</span>
+          </td>
+          <td data-label="Detail" class="mono">{{ c.detail.detail[:90] if c.detail.detail else '—' }}</td>
+          <td data-label="ms" class="mono">{{ "%.1f"|format(c.duration_ms) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
 {% if diff %}
 <section class="card">
   <h2>Upgrade Canary Diff</h2>

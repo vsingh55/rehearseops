@@ -29,6 +29,12 @@
     </div>
   </div>
   <div class="card">
+    <div class="kpi-label">Secret Isolation</div>
+    <div class="kpi-value {{ 'pass' if kpis.latest_secret_isolation == 'VERIFIED' else ('fail' if kpis.latest_secret_isolation == 'LEAK' else '') }}">
+      {{ kpis.latest_secret_isolation }}
+    </div>
+  </div>
+  <div class="card">
     <div class="kpi-label">Uncleaned Orphans</div>
     <div class="kpi-value {{ 'pass' if kpis.orphan_count == 0 else 'fail' }}">{{ kpis.orphan_count }}</div>
   </div>

@@ -1,0 +1,3 @@
+FROM scratch
+COPY rehearseops-broker /rehearseops-broker
+ENTRYPOINT ["/rehearseops-broker"]

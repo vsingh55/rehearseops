@@ -50,6 +50,18 @@ class AirgapPolicy(BaseModel):
     timeout_s: float = Field(default=5.0, gt=0.5, le=60.0)
 
 
+class SecretIsolationPolicy(BaseModel):
+    """Optional fork-safe HostService + GuestService secret isolation verification."""
+
+    verify_enabled: bool = True
+    broker_url: str = "http://169.254.170.2/lease"
+    expect_denied_status: int = Field(default=403, ge=400, le=599)
+    expect_denied_error: str | None = "EPHEMERAL_CLONE_DENIED"
+    forbidden_paths: list[str] = Field(default_factory=lambda: ["/run/rehearseops/lease.json"])
+    expect_scrub_receipt: str | None = "/run/rehearseops/scrub-receipt.json"
+    timeout_s: float = Field(default=5.0, gt=0.5, le=60.0)
+
+
 class ExecProbe(BaseModel):
     name: str
     kind: Literal["exec"] = "exec"
@@ -169,6 +181,7 @@ class TargetConfig(BaseModel):
     kind: Literal["postgres", "http", "custom"] = "custom"
     retention: RetentionPolicy = Field(default_factory=RetentionPolicy)
     airgap: AirgapPolicy = Field(default_factory=AirgapPolicy)
+    secret_isolation: SecretIsolationPolicy | None = None
     probes: list[ProbeConfig] = Field(default_factory=list)
     canary: CanaryPolicy = Field(default_factory=CanaryPolicy)
     offsite: OffsiteConfig | None = None

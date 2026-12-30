@@ -15,6 +15,7 @@ from rehearseops.models import (
     ProbeResult,
     RunKind,
     RunState,
+    SecretIsolationCheckResult,
     Verdict,
 )
 
@@ -345,6 +346,26 @@ class StateStore:
                 run_id,
                 ProbeResult(
                     phase="airgap",
+                    name=f"{check.kind}:{check.target}",
+                    kind=check.kind,
+                    passed=check.passed,
+                    duration_ms=check.duration_ms,
+                    detail={
+                        "expected": check.expected,
+                        "actual": check.actual,
+                        "detail": check.detail,
+                    },
+                ),
+            )
+
+    def record_secret_isolation_results(
+        self, run_id: str, checks: list[SecretIsolationCheckResult]
+    ) -> None:
+        for check in checks:
+            self.record_probe(
+                run_id,
+                ProbeResult(
+                    phase="secret_isolation",
                     name=f"{check.kind}:{check.target}",
                     kind=check.kind,
                     passed=check.passed,

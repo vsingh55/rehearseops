@@ -9,17 +9,23 @@
 
 ---
 
-## The Problem
+## Pain Points We Built RehearseOps to Solve
 
-- **Green backup checkmarks lie.** Chunk-hash verification checks files on disk — not whether your OS, PostgreSQL database, and application actually boot and serve real queries.
-- **Upgrades scare small teams.** Without cheap, isolated staging clones, teams delay OS patches and schema migrations for months until an outage or CVE forces their hand.
-- **Naive staging clones leak side effects.** Boot a copy of a live app without strict network isolation and it immediately fires duplicate emails, webhooks, or writes against production.
+Small teams, self-hosters, and growing engineering orgs hit the same four operational failures over and over again:
 
-**RehearseOps** solves both **Virtax backup verification / disaster recovery drills** and **zero-risk upgrade canary rehearsals** with one engine built on Virtax's copy-on-write and eBPF primitives:
+| # | Pain Point | What Actually Goes Wrong in Real Life | How RehearseOps Solves It |
+| :-: | :--- | :--- | :--- |
+| **1** | **Green backup checkmarks lie** | Block/chunk checksums prove bytes sit on disk — not that PostgreSQL actually boots, passes integrity checks, and serves real API queries. Teams discover corrupt or misconfigured backups *during* an outage. | Restores live `Point` clones **and** encrypted offsite backups (`pg_dump`, `restic`) into isolated microVMs and runs real SQL, HTTP, `fs` SHA-256, and port probes automatically. |
+| **2** | **Upgrades and migrations are terrifying** | Without fast, disposable staging clones matching real production RAM and data, teams postpone OS patches, runtime upgrades, and SQL migrations for months until a CVE or outage forces a risky Friday rollout. | Forks live prod RAM + disks into a CoW clone (`~1.3s` boot), runs the upgrade/migration, diffs `fs` hashes, ports, SQL schema, and HTTP latency Δ%, and catches breaking changes (even when `psql` exits `0`!) without touching prod. |
+| **3** | **Naive staging clones leak production side effects and secrets** | Booting a copy of a live app with outbound access or inherited tokens immediately fires duplicate emails, webhooks, writes to prod databases, or reuses prod credentials inside a test sandbox. | Enforces **two independent isolation layers**: (a) Virtax eBPF `egress=False` with empirical blocked-traffic checks, and (b) Virtax `HostService` (`Hosted.WhoIs`) + `GuestService` (`after-start-from-point`) denying prod leases (`403`) and scrubbing inherited tokens automatically on fork. |
+| **4** | **DIY drill scripts fail silently and leak storage** | Ad-hoc Bash scripts leave orphaned disks/VMs behind after a crash or `kill -9`, silently fill the storage pool, and produce zero tamper-evident proof when an auditor asks *"prove your DR works."* | Persists every ephemeral ID in SQLite WAL with a label-scoped reaper, enforces pool-watermark admission guards (`>= 85%` refused), and signs every drill as an offline-verifiable **SHA-256 + Ed25519 proof bundle**. |
+
+### Four Modes in One Engine
 
 1. **Verify (`rehearseops verify`):** Capture (or reuse) a live `Point`, copy **all** attached disks (CoW), boot an isolated eBPF air-gapped clone (`egress=False`), **empirically verify** outbound & prod-IP traffic is blocked, run agentless HTTP/SQL/`fs` SHA-256/port probes, tear everything down, and write an **offline-verifiable Ed25519 + SHA-256 proof bundle**.
 2. **Optional Offsite Cold-DR (`rehearseops verify --source offsite`):** Stage a plain `pg_dump`, AES-256-CBC/PBKDF2 encrypted `pg_dump`, or `restic` repository dump; boot a **fresh empty `egress=False` microVM** (no prod `Point` reused); verify air-gap *before* uploading ciphertext or decryption key; decrypt in-guest via `0600` temp keyfile (`EXIT`-trapped shred); restore and probe; compare **Cold-DR RTO vs Point-Clone RTO**; and sign the proof labeled `source_mode: "offsite"`.
-3. **Canary (`rehearseops canary`):** Fork live running RAM + disks into the same air-gapped sandbox, execute a candidate upgrade or SQL migration, diff before/after state (`fs` hashes, ports, SQL schema, HTTP latency Δ%, probe regressions), catch failures **without touching production**, and sign the proof.
+3. **Optional Fork-Safe Secret Isolation (`secret_isolation:`):** Uses **both** Virtax extension APIs (`services/rehearseops-broker` `HostService` calling `Hosted.WhoIs(remoteIP)` + `services/rehearseops-scrub` `GuestService` running `after-start-from-point`). Prod gets `200 OK` HMAC-signed leases; forked ephemeral clones have inherited lease files scrubbed automatically and receive **`403 EPHEMERAL_CLONE_DENIED`** (aborting immediately with `SECRET_LEAK` if anything ever leaks).
+4. **Canary (`rehearseops canary`):** Fork live running RAM + disks into the same air-gapped sandbox, execute a candidate upgrade or SQL migration, diff before/after state (`fs` hashes, ports, SQL schema, HTTP latency Δ%, probe regressions), catch failures **without touching production**, and sign the proof.
 
 ---
 
@@ -31,6 +37,7 @@
 | Live RAM + disk clone speed | Minutes (cold boot) | N/A | Minutes | Slow / manual | **`~1.3s` clone boot, `~9.2s` full RTO** |
 | Built-in kernel air-gap (no lab router VM) | Separate virtual lab VM | N/A | Isolated host | Easy to misconfigure | **Native eBPF `egress=False` + empirical check** |
 | Pre-change upgrade/migration canary diff | No | No | No | Custom | **Built-in (`fs`, SQL, ports, HTTP Δ%)** |
+| Fork-safe identity & secret scrubbing | No | N/A | No | Manual | **Native Virtax `HostService` + `GuestService`** |
 | Tamper-evident offline-verifiable proof | Proprietary | Checksum log | Dashboard screenshot | None | **Canonical JSON + SHA-256 + Ed25519** |
 | Crash-safe orphan cleanup | Built-in | N/A | Built-in | Rare | **Label-scoped reaper + pool guard** |
 
@@ -92,6 +99,18 @@ Sent `kill -9` to `verify-20261230T141317Z-69415eeb` right after `Booted air-gap
 - `rehearseops reap` removed all 3 cleanly; follow-up `reap --dry-run` reported `Zero orphaned ephemeral resources found.`
 - Live prod `mch_8b43a6082f79c784ddc5` stayed `running` with `10000|v1`.
 
+### Live Fork-Safe Identity & Secret Isolation Proof (`T1-B`, Virtax `0.1.27`, Dec 30, 2026)
+
+Deployed both Go static Virtax extension services (`rehearseops-broker` on `169.254.170.2:80` + `rehearseops-scrub` with `hooks = ["after-start-from-point"]`) on Virtax `0.1.27` (build `c4473dc9b62ba4b2`) and attached `rehearseops-scrub` to `rehearseops-demo-prod`:
+
+- **Production (`mch_8b43a6082f79c784ddc5`, `role=prod`):** `GET http://169.254.170.2/lease` → **`200 OK`** (`scope: "prod"`, `rxlease_…`), written to `/run/rehearseops/lease.json`.
+- **Shadow Clone (`verify-20261230T145726Z-e934bf14` → `mch_1610b6aeefec5e97d400`):**
+  - `airgap`: **5/5 passed** (`1.1.1.1:80/443/53` and prod `10.64.0.2:5432` blocked, loopback ok).
+  - `broker_lease`: `GET http://169.254.170.2/lease` → **`403 EPHEMERAL_CLONE_DENIED`** (worker's `Hosted.WhoIs` resolved the clone's real `mch_1610b6aeefec5e97d400` + `rehearseops.ephemeral=true`).
+  - `inherited_file`: `/run/rehearseops/lease.json` → **`absent`** (wiped by `rehearseops-scrub` on boot).
+  - `scrub_receipt`: `moment=after-start-from-point`, `removed=1`, `receipt_machine=mch_1610b6aeefec5e97d400` (exact clone ID match!).
+  - **Probes: 6/6 passed**, RTO `11,734.9 ms`, cleanup `True`, `0` orphans, prod `/run/rehearseops/lease.json` remained intact, offline proof `13a40236f8f262a5…` → **`VALID`**.
+
 ### Live Bad-Migration Canary Caught (Zero Production Impact)
 
 - **Prod started with `egress=True`:** `PROD → 1.1.1.1:443` = `REACHABLE`, while shadow clone (`egress=False`) reported `1.1.1.1:443` = `BLOCKED`, `PROD 10.64.0.2:80` = `BLOCKED`, `127.0.0.1` = `REACHABLE`.
@@ -126,6 +145,9 @@ uv run rehearseops verify --config demo/rehearseops.demo.yaml
 export REHEARSEOPS_BACKUP_PASSWORD="<passphrase>"
 uv run rehearseops verify --source offsite --config demo/rehearseops.offsite.yaml
 
+# 3c. Optional: verify fork-safe secret isolation (requires broker + scrub services; see services/README.md)
+uv run rehearseops verify --config demo/rehearseops.security.yaml
+
 # 4. Rehearse a breaking migration safely (expect FAIL, prod untouched!)
 uv run rehearseops canary --config demo/rehearseops.demo.yaml \
   --cmd "psql -h 127.0.0.1 -U demo -d demo -v ON_ERROR_STOP=1 -f /app/migrate_v2_bad.sql"
@@ -156,7 +178,7 @@ uv run mypy src
 uv run pytest -v --cov=rehearseops
 ```
 
-CI runs all checks offline against `FakeVirtaxAdapter` (`25 passed`, `80%` coverage, `mypy --strict`, zero-leak check).
+CI runs all checks offline against `FakeVirtaxAdapter` (`28 passed`, `81%` coverage, `mypy --strict`, zero-leak check). Go services pass `go test ./...` with `CGO_ENABLED=0`.
 
 ## Honest Caveat
 
@@ -166,16 +188,16 @@ A `Point` on the same host protects against bad upgrades, broken migrations, hum
 
 Everything in this repository was built from scratch between **December 29, 2026 and January 2, 2027** for the [Virtax Holiday Hackathon](https://virtax.dev/hackathon/):
 
-- Full async core engine (`virtax_adapter.py`, `guards.py`, `reaper.py`, `airgap.py`, `probes.py`, `diff_engine.py`, `proofs.py`, `retention.py`, `engine.py`, `notify.py`, `db.py`, `config.py`, `cli.py`)
+- Full async core engine (`virtax_adapter.py`, `guards.py`, `reaper.py`, `airgap.py`, `offsite.py`, `secret_isolation.py`, `probes.py`, `diff_engine.py`, `proofs.py`, `retention.py`, `engine.py`, `notify.py`, `db.py`, `config.py`, `cli.py`)
+- Two zero-protoc static Go Virtax extension services (`services/rehearseops-broker` `HostService` using `Hosted.WhoIs`, `services/rehearseops-scrub` `GuestService` using `after-start-from-point`, plus `services/local_registry.py`)
 - Hardened zero-JS local web dashboard (`FastAPI`, `Jinja2`, server-rendered SVG charts, strict CSP `script-src 'none'`, responsive `@container` tables)
 - Self-contained PostgreSQL 16 + HTTP API demo workload (`demo/`) and benchmark runner (`benchmarks/`)
 - Deterministic `FakeVirtaxAdapter` + offline test suite & GitHub Actions CI
 
-Third-party runtime dependencies: `virtax` (Apache-2.0), `typer`, `rich`, `pyyaml`, `pydantic`, `cryptography`, `fastapi`, `uvicorn`, `jinja2`, `httpx`.
+Third-party runtime dependencies: `virtax` (Apache-2.0), `typer`, `rich`, `pyyaml`, `pydantic`, `cryptography`, `fastapi`, `uvicorn`, `jinja2`, `httpx`; Go services: `golang.org/x/net`.
 
 ## Roadmap
 
-- Fork-safe identity & secret broker (`HostService.whoIs()` + `GuestService` `after-start-from-point` hook)
 - Additional backup backends (`CloudNativePG` / `barman`, `pgBackRest`, `WAL-G`, `Borg`)
 - Additional backend adapters (Proxmox VE / PBS) via the `ClusterAdapter` protocol
 - Cloud proof vault & compliance PDF exports (SOC 2 CC9.1 / ISO 27001 evidence helpers)

@@ -24,6 +24,7 @@ from rehearseops.models import (
 @dataclass
 class FakeFaults:
     airgap_breach: bool = False
+    secret_leak: bool = False
     pool_used_pct: float = 25.0
     pool_size_bytes: int = 64 * 1024 * 1024 * 1024
     alive_workers: int = 1
@@ -372,6 +373,22 @@ class FakeVirtaxAdapter:
             if self.faults.airgap_breach:
                 return ExecResult(0, "REACHABLE\n", "", 2.5)
             return ExecResult(1, "BLOCKED\n", "Network is unreachable\n", 1.8)
+
+        # Simulated fork-safe HostService lease isolation check
+        if "SECRET_ISOLATION_PROBE:" in joined:
+            if self.faults.secret_leak:
+                return ExecResult(
+                    0,
+                    '200|{"allowed":true,"scope":"prod","token":"rxlease_leaked"}\n',
+                    "",
+                    2.1,
+                )
+            return ExecResult(
+                0,
+                '403|{"allowed":false,"error":"EPHEMERAL_CLONE_DENIED"}\n',
+                "",
+                1.9,
+            )
 
         # Simulated listening ports probe (/proc/net/tcp)
         if "PORTS_HEX" in joined:
