@@ -51,7 +51,11 @@ Small teams, self-hosters, and growing engineering orgs hit the same four operat
 
 ![RehearseOps Execution and Isolation Flows](docs/diagrams/rehearseops-isolation-flows.svg)
 
-See [docs/architecture.md](docs/architecture.md) (including the crash-safe state machine & `SIGKILL` reaper diagram) and [docs/policy-reference.md](docs/policy-reference.md) for full details. Diagrams are reproducible via `python3 docs/diagrams/build_diagrams.py`.
+### Crash-Safe Lifecycle & `SIGKILL` Reaper Guardrails
+
+![RehearseOps Crash-Safe State Machine and SIGKILL Reaper](docs/diagrams/rehearseops-lifecycle.svg)
+
+See [docs/architecture.md](docs/architecture.md) and [docs/policy-reference.md](docs/policy-reference.md) for full details. Diagrams are reproducible via `python3 docs/diagrams/build_diagrams.py`.
 
 ---
 
