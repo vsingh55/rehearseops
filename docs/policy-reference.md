@@ -55,9 +55,31 @@ targets:
       http_latency_probe_name: "api-items"
       http_regression_max_pct: 50.0
       command_timeout_s: 120.0
+    # Optional cold-DR section used only with `rehearseops verify --source offsite`
+    offsite:
+      kind: pg_dump_encrypted        # pg_dump_file | pg_dump_encrypted | restic_repo
+      image: "docker.io/library/postgres:16-bookworm"
+      cpus: 2
+      memory_mib: 2048
+      backup_path: data/demo-backup.enc
+      expected_sha256: null          # optional 64-hex pin verified before VM boot
+      password_env: REHEARSEOPS_BACKUP_PASSWORD
+      remote_backup_path: /tmp/demo-backup.enc
+      bootstrap_files:
+        /app/offsite_restore.sh: demo/offsite_restore.sh
+      restore_cmd: ["/app/offsite_restore.sh"]
+      restore_timeout_s: 180.0
 ```
 
-## Supported Probe Types
+### `offsite` Source Kinds
+
+| `kind` | Required Fields | Notes |
+| :--- | :--- | :--- |
+| `pg_dump_file` | `backup_path`, `restore_cmd` | Plain local SQL dump uploaded into fresh `egress=False` VM |
+| `pg_dump_encrypted` | `backup_path`, `password_env`, `restore_cmd` | AES-256-CBC/PBKDF2 ciphertext decrypted in-guest via `0600` temp file (`EXIT`-trapped cleanup) |
+| `restic_repo` | `restic_repo`, `restic_dump_path`, `password_env`, `restore_cmd` | Runner executes `restic snapshots`/`restic dump` (restore VM never holds repo credentials) |
+
+See [`demo/rehearseops.demo.yaml`](../demo/rehearseops.demo.yaml) and [`demo/rehearseops.offsite.yaml`](../demo/rehearseops.offsite.yaml) for full working policies.
 
 | `kind` | Key Fields | How It Runs |
 | :--- | :--- | :--- |

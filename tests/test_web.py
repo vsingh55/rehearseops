@@ -12,12 +12,13 @@ from rehearseops.config import (
     ClusterConfig,
     FsSha256Probe,
     HttpProbe,
+    OffsiteConfig,
     RehearseOpsConfig,
     SigningConfig,
     TargetConfig,
 )
 from rehearseops.db import StateStore
-from rehearseops.engine import execute_drill
+from rehearseops.engine import execute_drill, execute_offsite_drill
 from rehearseops.fake import FakeVirtaxAdapter
 from rehearseops.models import RunKind
 from rehearseops.proofs import generate_keypair
@@ -117,3 +118,41 @@ async def test_dashboard_pages_security_headers_and_downloads(tmp_path: Path) ->
     )
     assert trig.status_code == 303
     assert trig.headers["location"].startswith("/runs/verify-")
+
+
+async def test_dashboard_renders_offsite_badges_and_rto_comparison(tmp_path: Path) -> None:
+    dump = tmp_path / "backup.sql"
+    dump.write_bytes(b"SELECT 1;\n")
+    cfg = _make_cfg(tmp_path)
+    cfg.targets[0].offsite = OffsiteConfig(
+        kind="pg_dump_file",
+        backup_path=dump,
+        restore_cmd=["sh", "-c", "echo restored"],
+    )
+    adapter = FakeVirtaxAdapter()
+    adapter.seed_prod_machine()
+
+    with StateStore(cfg.db_path) as store:
+        await execute_drill(adapter, store, cfg, cfg.targets[0], kind=RunKind.VERIFY)
+        offsite_out = await execute_offsite_drill(adapter, store, cfg, cfg.targets[0])
+
+    app = create_app(cfg, adapter_factory=lambda _: adapter)
+    client = TestClient(app)
+
+    overview = client.get("/")
+    assert overview.status_code == 200
+    assert "Median Point RTO" in overview.text
+    assert "Median Cold-DR RTO" in overview.text
+    assert "OFFSITE" in overview.text
+    assert "POINT" in overview.text
+
+    detail = client.get(f"/runs/{offsite_out.run_id}")
+    assert detail.status_code == 200
+    assert "Offsite Cold-DR Backup Metadata" in detail.text
+    assert "Cold-DR vs Point-Clone RTO" in detail.text
+    assert "pg_dump_file" in detail.text
+
+    api_detail = client.get(f"/api/runs/{offsite_out.run_id}").json()
+    assert api_detail["source_mode"] == "offsite"
+    assert api_detail["offsite_meta"]["kind"] == "pg_dump_file"
+    assert api_detail["rto_comparison"]["ratio"] is not None

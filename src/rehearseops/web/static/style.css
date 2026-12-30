@@ -207,6 +207,8 @@ a:hover {
 .badge-pass { color: var(--pass); }
 .badge-fail { color: var(--fail); }
 .badge-warn { color: var(--warn); }
+.badge-source-point { color: var(--muted); }
+.badge-source-offsite { color: var(--accent); }
 
 .chart-wrap svg {
   width: 100%;

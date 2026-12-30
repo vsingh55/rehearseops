@@ -7,6 +7,7 @@
   <div class="actions-row">
     {% set v = run.verdict or run.state %}
     <span class="badge {{ 'badge-pass' if v == 'pass' else ('badge-fail' if v == 'fail' else 'badge-warn') }}">{{ v }}</span>
+    <span class="badge {{ 'badge-source-offsite' if source_mode == 'offsite' else 'badge-source-point' }}">{{ source_mode|upper }}</span>
     <span class="muted">Kind: <strong>{{ run.kind }}</strong></span>
     <span class="muted">Target: <strong>{{ run.target }}</strong></span>
     <span class="muted">Point: <span class="mono">{{ run.point_id or '—' }}</span></span>
@@ -49,7 +50,17 @@
       <table>
         <thead><tr><th>Stage</th><th>Duration (ms)</th></tr></thead>
         <tbody>
-          {% for label, key in [('Capture','capture_ms'),('Disk Copy','copy_ms'),('Boot','boot_ms'),('Air-Gap Check','airgap_ms'),('Canary Action','action_ms'),('Probes','probe_ms'),('Teardown','teardown_ms'),('Clone RTO','rto_ms')] %}
+          {% set stages = [
+            ('Capture','capture_ms'),
+            ('Base Image Pull' if source_mode == 'offsite' else 'Disk Copy','copy_ms'),
+            ('Boot','boot_ms'),
+            ('Air-Gap Check','airgap_ms'),
+            ('Decrypt & Restore' if source_mode == 'offsite' else 'Canary Action','action_ms'),
+            ('Probes','probe_ms'),
+            ('Teardown','teardown_ms'),
+            ('Cold-DR RTO' if source_mode == 'offsite' else 'Clone RTO','rto_ms')
+          ] %}
+          {% for label, key in stages %}
             {% if run[key] is not none %}
             <tr><th scope="row">{{ label }}</th><td class="mono">{{ "%.1f"|format(run[key]) }}</td></tr>
             {% endif %}
@@ -59,6 +70,51 @@
     </div>
   </section>
 </div>
+
+{% if offsite_meta or rto_comparison %}
+<div class="two-col">
+  {% if offsite_meta %}
+  <section class="card">
+    <h2>Offsite Cold-DR Backup Metadata</h2>
+    <div tabindex="0" role="region" aria-label="Offsite backup metadata" class="table-wrapper">
+      <table>
+        <tbody>
+          <tr><th scope="row">Backup Kind</th><td class="mono">{{ offsite_meta.kind or '—' }}</td></tr>
+          <tr>
+            <th scope="row">Encrypted</th>
+            <td>
+              <span class="badge {{ 'badge-pass' if offsite_meta.encrypted else 'badge-warn' }}">
+                {{ 'YES' if offsite_meta.encrypted else 'NO' }}
+              </span>
+            </td>
+          </tr>
+          <tr><th scope="row">Artifact SHA-256</th><td class="mono">{{ offsite_meta.artifact_sha256[:24] if offsite_meta.artifact_sha256 else '—' }}…</td></tr>
+          <tr><th scope="row">Artifact Size</th><td class="mono">{{ offsite_meta.artifact_bytes if offsite_meta.artifact_bytes is not none else '—' }} B</td></tr>
+          <tr><th scope="row">Snapshot ID</th><td class="mono">{{ offsite_meta.snapshot_id or '—' }}</td></tr>
+          <tr><th scope="row">Backup Age</th><td class="mono">{% if offsite_meta.backup_age_seconds is not none %}{{ "%.1f"|format(offsite_meta.backup_age_seconds) }} s{% else %}—{% endif %}</td></tr>
+          <tr><th scope="row">Source</th><td class="mono">{{ offsite_meta.source_desc or '—' }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if rto_comparison %}
+  <section class="card">
+    <h2>Cold-DR vs Point-Clone RTO</h2>
+    <div tabindex="0" role="region" aria-label="Cold-DR vs Point-Clone RTO comparison" class="table-wrapper">
+      <table>
+        <tbody>
+          <tr><th scope="row">Latest Point-Clone RTO</th><td class="mono">{{ "%.1f"|format(rto_comparison.latest_point_rto_ms) }} ms</td></tr>
+          <tr><th scope="row">This Offsite Cold-DR RTO</th><td class="mono">{{ "%.1f"|format(rto_comparison.this_rto_ms) }} ms</td></tr>
+          <tr><th scope="row">Cold-DR / Point Ratio</th><td class="mono"><strong>{{ rto_comparison.ratio }}×</strong></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% endif %}
 
 <section class="card">
   <div tabindex="0" role="region" aria-labelledby="airgap-caption" class="table-wrapper">

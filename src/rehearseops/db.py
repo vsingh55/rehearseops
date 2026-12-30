@@ -42,7 +42,9 @@ CREATE TABLE IF NOT EXISTS runs (
     cleanup_verified INTEGER NOT NULL DEFAULT 0,
     error TEXT,
     proof_id TEXT,
-    canary_command TEXT
+    canary_command TEXT,
+    source_mode TEXT NOT NULL DEFAULT 'point',
+    offsite_meta_json TEXT
 );
 
 CREATE TABLE IF NOT EXISTS run_resources (
@@ -119,7 +121,17 @@ class StateStore:
         self._conn.execute("PRAGMA journal_mode=WAL;")
         self._conn.execute("PRAGMA foreign_keys=ON;")
         self._conn.executescript(SCHEMA_SQL)
+        self._migrate_schema()
         self._conn.commit()
+
+    def _migrate_schema(self) -> None:
+        cols = {str(r["name"]) for r in self._conn.execute("PRAGMA table_info(runs)").fetchall()}
+        if "source_mode" not in cols:
+            self._conn.execute(
+                "ALTER TABLE runs ADD COLUMN source_mode TEXT NOT NULL DEFAULT 'point'"
+            )
+        if "offsite_meta_json" not in cols:
+            self._conn.execute("ALTER TABLE runs ADD COLUMN offsite_meta_json TEXT")
 
     def close(self) -> None:
         self._conn.close()
@@ -140,11 +152,13 @@ class StateStore:
         *,
         point_id: str | None = None,
         canary_command: str | None = None,
+        source_mode: str = "point",
     ) -> None:
         self._conn.execute(
             """
-            INSERT INTO runs (id, kind, target, point_id, state, started_at, canary_command)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO runs
+                (id, kind, target, point_id, state, started_at, canary_command, source_mode)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 run_id,
@@ -154,6 +168,7 @@ class StateStore:
                 RunState.INIT.value,
                 _utcnow_iso(),
                 canary_command,
+                source_mode,
             ),
         )
         self._conn.commit()
@@ -191,6 +206,7 @@ class StateStore:
         cleanup_verified: bool = False,
         error: str | None = None,
         proof_id: str | None = None,
+        offsite_meta: dict[str, Any] | None = None,
     ) -> None:
         t = timings_ms or {}
         self._conn.execute(
@@ -200,7 +216,8 @@ class StateStore:
                 capture_ms = ?, copy_ms = ?, boot_ms = ?, airgap_ms = ?,
                 probe_ms = ?, action_ms = ?, teardown_ms = ?, rto_ms = ?,
                 pool_used_before = ?, pool_used_after = ?, pool_delta_bytes = ?,
-                cleanup_verified = ?, error = ?, proof_id = ?
+                cleanup_verified = ?, error = ?, proof_id = ?,
+                offsite_meta_json = ?
             WHERE id = ?
             """,
             (
@@ -221,6 +238,7 @@ class StateStore:
                 1 if cleanup_verified else 0,
                 error,
                 proof_id,
+                json.dumps(offsite_meta) if offsite_meta is not None else None,
                 run_id,
             ),
         )
@@ -496,6 +514,17 @@ class StateStore:
             (target, Verdict.PASS.value),
         ).fetchone()
         return str(row["point_id"]) if row is not None else None
+
+    def latest_point_rto_ms(self, target: str) -> float | None:
+        row = self._conn.execute(
+            """
+            SELECT rto_ms FROM runs
+            WHERE target = ? AND source_mode = 'point' AND verdict = ? AND rto_ms IS NOT NULL
+            ORDER BY started_at DESC LIMIT 1
+            """,
+            (target, Verdict.PASS.value),
+        ).fetchone()
+        return float(row["rto_ms"]) if row is not None else None
 
 
 def _pid_alive(pid: int) -> bool:

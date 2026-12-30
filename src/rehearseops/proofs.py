@@ -229,17 +229,49 @@ def render_markdown_report(payload: dict[str, Any], proof_id: str, pub_fp: str) 
         f"- **Signer Key Fingerprint:** `{pub_fp}`",
         f"- **Run ID:** `{payload.get('run_id')}`",
         f"- **Kind:** `{payload.get('kind')}`",
+        f"- **Source Mode:** `{payload.get('source_mode', 'point')}`",
         f"- **Target:** `{payload.get('target')}`",
         f"- **Source Machine:** `{payload.get('source_machine_id')}`",
         f"- **Point ID:** `{payload.get('point_id')}`",
         f"- **Cleanup Verified:** `{payload.get('cleanup_verified')}`",
         f"- **Virtax Build:** `{payload.get('virtax_cluster_version')}`",
         "",
-        "## Timings (ms)",
-        "",
-        "| Stage | Duration (ms) |",
-        "| :--- | ---: |",
     ]
+    offsite_meta = payload.get("offsite_metadata")
+    if isinstance(offsite_meta, dict):
+        lines.extend(
+            [
+                "## Offsite Cold-DR Backup Metadata",
+                "",
+                f"- Backup Kind: `{offsite_meta.get('kind')}`",
+                f"- Encrypted: `{offsite_meta.get('encrypted')}`",
+                f"- Artifact SHA-256: `{offsite_meta.get('artifact_sha256')}`",
+                f"- Artifact Bytes: `{offsite_meta.get('artifact_bytes')}`",
+                f"- Snapshot ID: `{offsite_meta.get('snapshot_id')}`",
+                f"- Backup Age (s): `{offsite_meta.get('backup_age_seconds')}`",
+                "",
+            ]
+        )
+    rto_cmp = payload.get("rto_comparison")
+    if isinstance(rto_cmp, dict) and rto_cmp.get("latest_point_rto_ms") is not None:
+        lines.extend(
+            [
+                "## Cold-DR vs Point-Clone RTO",
+                "",
+                f"- Latest Point-Clone RTO: `{rto_cmp.get('latest_point_rto_ms')} ms`",
+                f"- This Offsite Cold-DR RTO: `{rto_cmp.get('this_rto_ms')} ms`",
+                f"- Ratio: `{rto_cmp.get('ratio')}x`",
+                "",
+            ]
+        )
+    lines.extend(
+        [
+            "## Timings (ms)",
+            "",
+            "| Stage | Duration (ms) |",
+            "| :--- | ---: |",
+        ]
+    )
     for key in (
         "capture",
         "copy",

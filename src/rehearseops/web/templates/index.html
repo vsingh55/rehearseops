@@ -11,9 +11,15 @@
     <div class="kpi-value {{ 'pass' if kpis.pass_rate >= 90 else 'warn' }}">{{ kpis.pass_rate }}%</div>
   </div>
   <div class="card">
-    <div class="kpi-label">Median Clone RTO</div>
+    <div class="kpi-label">Median Point RTO</div>
     <div class="kpi-value">
       {% if kpis.median_rto_ms is not none %}{{ kpis.median_rto_ms }} ms{% else %}—{% endif %}
+    </div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Median Cold-DR RTO</div>
+    <div class="kpi-value">
+      {% if kpis.median_offsite_rto_ms is not none %}{{ kpis.median_offsite_rto_ms }} ms{% else %}—{% endif %}
     </div>
   </div>
   <div class="card">
@@ -47,7 +53,7 @@
     <polyline points="{{ chart.polyline }}" class="chart-line"></polyline>
     {% for pt in chart.points %}
       <circle cx="{{ pt.x }}" cy="{{ pt.y }}" r="4.5" class="{{ 'chart-dot-pass' if pt.verdict == 'pass' else 'chart-dot-fail' }}">
-        <title>{{ pt.id }} ({{ pt.kind }}): {{ pt.rto_ms }} ms — {{ pt.verdict }}</title>
+        <title>{{ pt.id }} ({{ pt.kind }}/{{ pt.source_mode }}): {{ pt.rto_ms }} ms — {{ pt.verdict }}</title>
       </circle>
     {% endfor %}
   </svg>
@@ -64,6 +70,7 @@
         <tr>
           <th scope="col">Run ID</th>
           <th scope="col">Kind</th>
+          <th scope="col">Source</th>
           <th scope="col">Target</th>
           <th scope="col">Verdict</th>
           <th scope="col">RTO (ms)</th>
@@ -73,9 +80,13 @@
       </thead>
       <tbody>
         {% for r in runs %}
+        {% set src = r.source_mode or 'point' %}
         <tr>
           <th scope="row" class="mono"><a href="/runs/{{ r.id }}">{{ r.id }}</a></th>
           <td data-label="Kind">{{ r.kind }}</td>
+          <td data-label="Source">
+            <span class="badge {{ 'badge-source-offsite' if src == 'offsite' else 'badge-source-point' }}">{{ src|upper }}</span>
+          </td>
           <td data-label="Target">{{ r.target }}</td>
           <td data-label="Verdict">
             {% set v = r.verdict or r.state %}
@@ -91,7 +102,7 @@
         </tr>
         {% else %}
         <tr>
-          <td colspan="7" class="muted">No drills recorded yet.</td>
+          <td colspan="8" class="muted">No drills recorded yet.</td>
         </tr>
         {% endfor %}
       </tbody>

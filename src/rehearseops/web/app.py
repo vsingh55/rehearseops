@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
@@ -57,6 +58,7 @@ def _build_rto_chart(runs: list[dict[str, Any]]) -> dict[str, Any]:
                 "y": round(y, 1),
                 "rto_ms": round(rto, 1),
                 "kind": str(row["kind"]),
+                "source_mode": str(row.get("source_mode") or "point"),
                 "verdict": str(row.get("verdict") or "running"),
                 "target": str(row["target"]),
             }
@@ -88,6 +90,43 @@ def _median(values: list[float]) -> float | None:
     if len(ordered) % 2 == 1:
         return round(ordered[mid], 1)
     return round((ordered[mid - 1] + ordered[mid]) / 2.0, 1)
+
+
+def _parse_offsite_meta(raw: Any) -> dict[str, Any] | None:
+    if not raw or not isinstance(raw, str):
+        return None
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, dict) else None
+    except ValueError:
+        return None
+
+
+def _compute_rto_comparison(
+    run: dict[str, Any],
+    *,
+    latest_point_rto_ms: float | None,
+    proof_bundle_path: Path | None,
+) -> dict[str, Any] | None:
+    if str(run.get("source_mode") or "point") != "offsite":
+        return None
+    if proof_bundle_path is not None and proof_bundle_path.exists():
+        try:
+            payload = json.loads(proof_bundle_path.read_text(encoding="utf-8"))
+            cmp_data = payload.get("rto_comparison")
+            if isinstance(cmp_data, dict) and cmp_data.get("latest_point_rto_ms") is not None:
+                return cmp_data
+        except Exception:
+            pass
+    this_rto = run.get("rto_ms")
+    if latest_point_rto_ms is None or this_rto is None or latest_point_rto_ms <= 0:
+        return None
+    this_val = float(this_rto)
+    return {
+        "latest_point_rto_ms": round(latest_point_rto_ms, 2),
+        "this_rto_ms": round(this_val, 2),
+        "ratio": round(this_val / latest_point_rto_ms, 2),
+    }
 
 
 def _check_same_origin(request: Request) -> None:
@@ -143,8 +182,18 @@ def create_app(
         finished = [r for r in runs if r.get("verdict") is not None]
         passed = sum(1 for r in finished if r["verdict"] == "pass")
         pass_rate = round((passed / len(finished)) * 100.0, 1) if finished else 0.0
-        rto_values = [float(r["rto_ms"]) for r in runs if r.get("rto_ms") is not None]
-        median_rto = _median(rto_values)
+        point_rto_values = [
+            float(r["rto_ms"])
+            for r in runs
+            if r.get("rto_ms") is not None and str(r.get("source_mode") or "point") == "point"
+        ]
+        offsite_rto_values = [
+            float(r["rto_ms"])
+            for r in runs
+            if r.get("rto_ms") is not None and str(r.get("source_mode") or "point") == "offsite"
+        ]
+        median_point_rto = _median(point_rto_values)
+        median_offsite_rto = _median(offsite_rto_values)
         latest_pool = runs[0].get("pool_used_after") if runs else None
         latest_delta = runs[0].get("pool_delta_bytes") if runs else None
         has_active = any(r.get("verdict") is None for r in runs)
@@ -160,7 +209,9 @@ def create_app(
                 "kpis": {
                     "total_drills": total,
                     "pass_rate": pass_rate,
-                    "median_rto_ms": median_rto,
+                    "median_rto_ms": median_point_rto,
+                    "median_offsite_rto_ms": median_offsite_rto,
+                    "offsite_count": len(offsite_rto_values),
                     "latest_airgap": latest_airgap,
                     "orphan_count": len(orphans),
                     "latest_pool_used": latest_pool,
@@ -181,12 +232,16 @@ def create_app(
             probes = store.get_run_probes(run_id)
             diff = store.get_run_diff(run_id)
             proof_row = store.get_proof(str(run["proof_id"])) if run.get("proof_id") else None
+            latest_pt_rto = store.latest_point_rto_ms(str(run["target"]))
 
         airgap_checks = [p for p in probes if p["phase"] == "airgap"]
         baseline_probes = [p for p in probes if p["phase"] == "baseline"]
         post_probes = [p for p in probes if p["phase"] == "post_change"]
+        source_mode = str(run.get("source_mode") or "point")
+        offsite_meta = _parse_offsite_meta(run.get("offsite_meta_json"))
 
         verification = None
+        bundle_path: Path | None = None
         if proof_row is not None:
             bundle_path = Path(str(proof_row["bundle_path"]))
             verification = verify_proof_bundle(
@@ -194,6 +249,11 @@ def create_app(
                 cfg.signing.public_key_path,
                 expected_proof_id=str(proof_row["proof_id"]),
             )
+        rto_comparison = _compute_rto_comparison(
+            run,
+            latest_point_rto_ms=latest_pt_rto,
+            proof_bundle_path=bundle_path,
+        )
 
         return templates.TemplateResponse(
             request=request,
@@ -202,6 +262,9 @@ def create_app(
                 "version": __version__,
                 "active_nav": "overview",
                 "run": run,
+                "source_mode": source_mode,
+                "offsite_meta": offsite_meta,
+                "rto_comparison": rto_comparison,
                 "events": events,
                 "airgap_checks": airgap_checks,
                 "baseline_probes": baseline_probes,
@@ -363,9 +426,19 @@ def create_app(
             run = store.get_run(run_id)
             if run is None:
                 raise HTTPException(status_code=404, detail="Run not found")
+            latest_pt_rto = store.latest_point_rto_ms(str(run["target"]))
+            proof_row = store.get_proof(str(run["proof_id"])) if run.get("proof_id") else None
+            bundle_path = Path(str(proof_row["bundle_path"])) if proof_row else None
             return JSONResponse(
                 {
                     "run": run,
+                    "source_mode": str(run.get("source_mode") or "point"),
+                    "offsite_meta": _parse_offsite_meta(run.get("offsite_meta_json")),
+                    "rto_comparison": _compute_rto_comparison(
+                        run,
+                        latest_point_rto_ms=latest_pt_rto,
+                        proof_bundle_path=bundle_path,
+                    ),
                     "events": store.get_run_events(run_id),
                     "probes": store.get_run_probes(run_id),
                     "diff": store.get_run_diff(run_id),

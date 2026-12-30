@@ -1,0 +1,73 @@
+# Optional Offsite Cold-DR verification policy (T1-A).
+# Restores an encrypted pg_dump into a fresh empty eBPF air-gapped Postgres 16 microVM.
+#
+# Usage:
+#   export REHEARSEOPS_BACKUP_PASSWORD="<passphrase>"
+#   uv run rehearseops verify --source offsite --config demo/rehearseops.offsite.yaml
+#
+# Never commit `data/demo-backup.enc` or passphrases. Both are gitignored / env-sourced.
+
+db_path: data/rehearseops.db
+
+cluster:
+  api_env: VIRTAX_API
+  key_env: VIRTAX_API_KEY
+  pool_max_used_pct: 85.0
+  pool_min_free_bytes: 2147483648
+  max_concurrent_drills: 1
+  label_prefix: rehearseops
+
+signing:
+  key_path: data/keys/rehearseops.key
+  public_key_path: data/keys/rehearseops.pub
+  proofs_dir: proofs
+
+notifications:
+  discord_webhook_env: DISCORD_WEBHOOK_URL
+  notify_on_pass: false
+  notify_on_fail: true
+
+targets:
+  - name: demo-pg
+    machine: rehearseops-demo-prod
+    kind: postgres
+    airgap:
+      verify_enabled: true
+      probe_urls:
+        - "http://1.1.1.1/"
+      forbidden_tcp:
+        - "1.1.1.1:443"
+      dns_server: "1.1.1.1"
+      dns_name: "example.com"
+      check_source_machine_ip: true
+      check_loopback: true
+      timeout_s: 2.0
+    probes:
+      - name: pg-row-count
+        kind: postgres_query
+        sql: "SELECT count(*) FROM items;"
+        user: demo
+        database: demo
+        min_int_value: 10000
+      - name: pg-schema-v1
+        kind: postgres_query
+        sql: "SELECT version FROM schema_version WHERE id = 1;"
+        user: demo
+        database: demo
+        expected_value: "v1"
+      - name: pg-port
+        kind: port_listening
+        port: 5432
+    offsite:
+      kind: pg_dump_encrypted
+      image: "docker.io/library/postgres:16-bookworm"
+      cpus: 2
+      memory_mib: 2048
+      command: ["sh", "-c", "sleep infinity"]
+      backup_path: data/demo-backup.enc
+      password_env: REHEARSEOPS_BACKUP_PASSWORD
+      remote_backup_path: /tmp/demo-backup.enc
+      bootstrap_files:
+        /app/offsite_restore.sh: demo/offsite_restore.sh
+      restore_cmd: ["/app/offsite_restore.sh"]
+      restore_timeout_s: 180.0

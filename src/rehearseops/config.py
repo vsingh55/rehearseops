@@ -127,6 +127,42 @@ class TimeoutsConfig(BaseModel):
     teardown_s: float = Field(default=60.0, gt=0.0)
 
 
+class OffsiteConfig(BaseModel):
+    """Optional cold-DR verification restoring an offsite backup into a fresh air-gapped microVM."""
+
+    kind: Literal["pg_dump_file", "pg_dump_encrypted", "restic_repo"] = "pg_dump_encrypted"
+    image: str = "docker.io/library/postgres:16-bookworm"
+    cpus: int = Field(default=2, ge=1, le=32)
+    memory_mib: int = Field(default=2048, ge=256, le=65536)
+    command: list[str] = Field(default_factory=lambda: ["sh", "-c", "sleep infinity"])
+    # For pg_dump_file / pg_dump_encrypted
+    backup_path: Path | None = None
+    expected_sha256: str | None = Field(default=None, min_length=64, max_length=64)
+    # For restic_repo (supports local, S3, OCI, GCS, B2, SFTP via restic CLI)
+    restic_repo: str | None = None
+    restic_snapshot: str = "latest"
+    restic_dump_path: str | None = None
+    # Passphrase env var (used for pg_dump_encrypted openssl PBKDF2 OR RESTIC_PASSWORD)
+    password_env: str = "REHEARSEOPS_BACKUP_PASSWORD"
+    remote_backup_path: str = "/tmp/backup.artifact"
+    # Commands run inside the clean air-gapped microVM
+    setup_cmd: list[str] | None = None
+    restore_cmd: list[str] = Field(min_length=1)
+    bootstrap_files: dict[str, Path] = Field(default_factory=dict)
+    restore_timeout_s: float = Field(default=300.0, gt=0.0, le=1800.0)
+
+    @model_validator(mode="after")
+    def check_source_fields(self) -> OffsiteConfig:
+        if self.kind in ("pg_dump_file", "pg_dump_encrypted") and self.backup_path is None:
+            raise ValueError(f"offsite.backup_path is required when kind='{self.kind}'")
+        if self.kind == "restic_repo" and (not self.restic_repo or not self.restic_dump_path):
+            raise ValueError(
+                "offsite.restic_repo and offsite.restic_dump_path are required "
+                "when kind='restic_repo'"
+            )
+        return self
+
+
 class TargetConfig(BaseModel):
     name: str = Field(min_length=1, max_length=64)
     machine: str = Field(min_length=1)
@@ -135,6 +171,7 @@ class TargetConfig(BaseModel):
     airgap: AirgapPolicy = Field(default_factory=AirgapPolicy)
     probes: list[ProbeConfig] = Field(default_factory=list)
     canary: CanaryPolicy = Field(default_factory=CanaryPolicy)
+    offsite: OffsiteConfig | None = None
     timeouts: TimeoutsConfig = Field(default_factory=TimeoutsConfig)
 
     @model_validator(mode="after")

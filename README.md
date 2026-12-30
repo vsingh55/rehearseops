@@ -18,7 +18,8 @@
 **RehearseOps** solves both **Virtax backup verification / disaster recovery drills** and **zero-risk upgrade canary rehearsals** with one engine built on Virtax's copy-on-write and eBPF primitives:
 
 1. **Verify (`rehearseops verify`):** Capture (or reuse) a live `Point`, copy **all** attached disks (CoW), boot an isolated eBPF air-gapped clone (`egress=False`), **empirically verify** outbound & prod-IP traffic is blocked, run agentless HTTP/SQL/`fs` SHA-256/port probes, tear everything down, and write an **offline-verifiable Ed25519 + SHA-256 proof bundle**.
-2. **Canary (`rehearseops canary`):** Fork live running RAM + disks into the same air-gapped sandbox, execute a candidate upgrade or SQL migration, diff before/after state (`fs` hashes, ports, SQL schema, HTTP latency Δ%, probe regressions), catch failures **without touching production**, and sign the proof.
+2. **Optional Offsite Cold-DR (`rehearseops verify --source offsite`):** Stage a plain `pg_dump`, AES-256-CBC/PBKDF2 encrypted `pg_dump`, or `restic` repository dump; boot a **fresh empty `egress=False` microVM** (no prod `Point` reused); verify air-gap *before* uploading ciphertext or decryption key; decrypt in-guest via `0600` temp keyfile (`EXIT`-trapped shred); restore and probe; compare **Cold-DR RTO vs Point-Clone RTO**; and sign the proof labeled `source_mode: "offsite"`.
+3. **Canary (`rehearseops canary`):** Fork live running RAM + disks into the same air-gapped sandbox, execute a candidate upgrade or SQL migration, diff before/after state (`fs` hashes, ports, SQL schema, HTTP latency Δ%, probe regressions), catch failures **without touching production**, and sign the proof.
 
 ---
 
@@ -70,6 +71,27 @@ Measured on **December 29, 2026** on GCP `n2-standard-4` (Ubuntu 24.04, kernel `
 | **Total Clone RTO** *(capture → verified healthy)* | **`9,240.9`** | **`9,867.0`** |
 | **Live CoW Pool Delta** | **`320 MiB`** | `320 MiB` max |
 
+### Live Encrypted Offsite Cold-DR Proof (`--source offsite`, Dec 30, 2026)
+
+Restored a real `668,096 B` AES-256-CBC/PBKDF2 encrypted `pg_dump` (`SHA-256: 93a28375…`) into a fresh empty `egress=False` stock `postgres:16-bookworm` microVM (no `Point` reused, pure `bash /dev/tcp` + `perl` `Socket` air-gap fallbacks with zero `apt-get` or internet access):
+
+| Metric (`verify-20261230T141204Z-fcdef838`) | Measured Value |
+| :--- | ---: |
+| Boot empty air-gapped VM | `2,845.8 ms` |
+| Parallel eBPF air-gap verification (5/5 blocked/loopback ok) | `2,371.7 ms` |
+| In-guest decrypt + PG16 `initdb` + restore `10,000` rows | `5,548.2 ms` |
+| Probes (3/3: row count `10,000`, schema `v1`, port `5432`) | `1,000.8 ms` |
+| **Cold-DR RTO** vs latest Point-Clone RTO (`9,733.7 ms`) | **`14,155.9 ms` (`1.45×`)** |
+| CoW pool delta / cleanup / offline proof verify | `64 MiB` / `True` / **`VALID`** (`91e3272d…`) |
+
+### Live `SIGKILL` Crash-Recovery Proof (Dec 30, 2026)
+
+Sent `kill -9` to `verify-20261230T141317Z-69415eeb` right after `Booted air-gapped clone mch_eca2d5f3248424fa758f` (bypassing Python `finally:`):
+
+- `rehearseops reap --dry-run` listed only the 3 ephemeral resources (`mch_eca2d5f3248424fa758f`, `dsk_cb69912d299cc7a0d9a7`, `net_457dcbf3fee6aac0d7a6`) — production was never listed.
+- `rehearseops reap` removed all 3 cleanly; follow-up `reap --dry-run` reported `Zero orphaned ephemeral resources found.`
+- Live prod `mch_8b43a6082f79c784ddc5` stayed `running` with `10000|v1`.
+
 ### Live Bad-Migration Canary Caught (Zero Production Impact)
 
 - **Prod started with `egress=True`:** `PROD → 1.1.1.1:443` = `REACHABLE`, while shadow clone (`egress=False`) reported `1.1.1.1:443` = `BLOCKED`, `PROD 10.64.0.2:80` = `BLOCKED`, `127.0.0.1` = `REACHABLE`.
@@ -99,6 +121,10 @@ uv run python demo/seed_demo.py
 
 # 3. Verify restore + eBPF air-gap + sign proof
 uv run rehearseops verify --config demo/rehearseops.demo.yaml
+
+# 3b. Optional: restore encrypted offsite pg_dump into a fresh empty air-gapped VM
+export REHEARSEOPS_BACKUP_PASSWORD="<passphrase>"
+uv run rehearseops verify --source offsite --config demo/rehearseops.offsite.yaml
 
 # 4. Rehearse a breaking migration safely (expect FAIL, prod untouched!)
 uv run rehearseops canary --config demo/rehearseops.demo.yaml \
@@ -130,11 +156,11 @@ uv run mypy src
 uv run pytest -v --cov=rehearseops
 ```
 
-CI runs all checks offline against `FakeVirtaxAdapter` (`16 passed`, `80%` coverage, `mypy --strict`, zero-leak check).
+CI runs all checks offline against `FakeVirtaxAdapter` (`25 passed`, `80%` coverage, `mypy --strict`, zero-leak check).
 
 ## Honest Caveat
 
-A `Point` on the same host protects against bad upgrades, broken migrations, human mistakes, and logical corruption — **not** physical host failure, dead NVMe storage, or fire. Always pair RehearseOps with immutable 3-2-1 offsite backups.
+A `Point` on the same host protects against bad upgrades, broken migrations, human mistakes, and logical corruption — **not** physical host failure, dead NVMe storage, or fire. Use `--source offsite` (`pg_dump_file`, `pg_dump_encrypted`, or `restic_repo`) alongside immutable 3-2-1 offsite backups to verify real cold disaster recovery end to end.
 
 ## What Was Built During the Hackathon
 
@@ -150,7 +176,7 @@ Third-party runtime dependencies: `virtax` (Apache-2.0), `typer`, `rich`, `pyyam
 ## Roadmap
 
 - Fork-safe identity & secret broker (`HostService.whoIs()` + `GuestService` `after-start-from-point` hook)
-- Offsite backup restore verification (`restic`, `CloudNativePG` / `barman`, `pgBackRest`)
+- Additional backup backends (`CloudNativePG` / `barman`, `pgBackRest`, `WAL-G`, `Borg`)
 - Additional backend adapters (Proxmox VE / PBS) via the `ClusterAdapter` protocol
 - Cloud proof vault & compliance PDF exports (SOC 2 CC9.1 / ISO 27001 evidence helpers)
 

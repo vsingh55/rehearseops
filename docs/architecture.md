@@ -34,8 +34,9 @@ flowchart LR
 
 2. **Empirical eBPF Air-Gap Proof (`airgap.py`)**
    - Every NIC on the source `Point` is re-bound onto a freshly created isolated Virtax `Network` with `egress=False`.
-   - Before any baseline probe or canary command runs, parallel probes execute *inside* the clone testing external HTTP, external TCP, DNS (`:53`), the **source production machine's private IP**, and loopback (`127.0.0.1`).
-   - If any forbidden target is unexpectedly reachable, `AirgapBreach` fires immediately — aborting before the canary command executes and tearing down the clone.
+   - Before any baseline probe, canary command, or offsite decryption key upload runs, parallel probes execute *inside* the clone testing external HTTP, external TCP, DNS (`:53`), the **source production machine's private IP**, and loopback (`127.0.0.1`).
+   - Uses `python3` when present, falling back to `nc`/`nslookup`, `bash` `/dev/tcp`, and `perl` `Socket` so stock images (e.g. `postgres:16-bookworm`) are empirically verified with zero `apt-get` or internet egress.
+   - If any forbidden target is unexpectedly reachable, `AirgapBreach` fires immediately — aborting before the canary command or secret injection executes and tearing down the clone.
 
 3. **Pool & Capacity Admission Guard (`guards.py`)**
    - Checks `Cluster.pool`, `Cluster.totals`, and alive `Worker` nodes (filtering `isinstance(m, virtax.Worker)` so ingress nodes are not miscounted) before allocating clone resources.
@@ -49,10 +50,19 @@ flowchart LR
    - Serializes canonical sorted-key UTF-8 JSON (`bundle.json`), computes `proof_id = sha256(bundle.json)`, signs with Ed25519 (`bundle.sig`, private key `0600`), and generates `report.md` + `report.html`.
    - `rehearseops verify-proof <bundle> --pubkey <pub>` verifies integrity completely offline without Virtax access.
 
+## Optional Offsite Cold-DR Mode (`offsite.py`)
+
+When invoked with `rehearseops verify --source offsite`, RehearseOps skips `machine.capture` and instead:
+
+1. Stages the backup artifact on the runner (`pg_dump_file`, `pg_dump_encrypted`, or `restic_repo` via `restic dump`) and checks its SHA-256 digest before allocating VM resources. The restore VM never receives cloud/S3 credentials.
+2. Creates a boot disk from the configured base OCI image, boots a fresh empty microVM with `egress=False` from packet #1, and verifies 5/5 eBPF air-gap checks *before* uploading backup data or decryption material.
+3. For `pg_dump_encrypted`, uploads ciphertext via `fs.write()`, writes the passphrase from `password_env` to a `0600` temp file inside the guest (never in process `argv`), decrypts with `openssl enc -d -aes-256-cbc -pbkdf2 -pass file:...`, runs `restore_cmd`, and shreds key/ciphertext/plaintext inside a shell `EXIT` trap.
+4. Runs configured probes, records `Cold-DR vs Point-Clone RTO` against the latest passing `point` run, tears down cleanly, and signs the bundle with `source_mode: "offsite"` and `offsite_metadata`.
+
 ## Single-Host vs Multi-Host Caveat
 
 - A `Point` on the **same server** protects against bad upgrades, broken schema migrations, accidental config edits, and logical database corruption.
-- It does **not** protect against physical host failure, dead NVMe storage, or site loss. Always pair RehearseOps with immutable 3-2-1 offsite backups.
+- It does **not** protect against physical host failure, dead NVMe storage, or site loss. Always pair RehearseOps with immutable 3-2-1 offsite backups (and verify them via `--source offsite`).
 
 ## Backend Adapter Seam
 

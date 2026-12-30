@@ -85,6 +85,26 @@ class ClusterAdapter(Protocol):
 
     async def remove_network(self, network_id: str) -> None: ...
 
+    async def create_boot_disk_from_oci(
+        self,
+        image: str,
+        *,
+        name: str,
+        labels: Mapping[str, str],
+    ) -> DiskInfo: ...
+
+    async def create_machine_from_disk(
+        self,
+        boot_disk_id: str,
+        *,
+        cpus: int,
+        memory_bytes: int,
+        command: Sequence[str],
+        isolated_network_id: str,
+        name: str,
+        labels: Mapping[str, str],
+    ) -> MachineInfo: ...
+
     async def create_machine_from_point(
         self,
         point: PointInfo,
@@ -114,6 +134,17 @@ class ClusterAdapter(Protocol):
     async def fs_read(
         self, machine_id: str, path: str, *, max_bytes: int = 1024 * 1024
     ) -> bytes: ...
+
+    async def fs_write(
+        self,
+        machine_id: str,
+        path: str,
+        data: bytes,
+        *,
+        mode: int = 0o644,
+    ) -> None: ...
+
+    async def fs_mkdir(self, machine_id: str, path: str, *, mode: int = 0o755) -> None: ...
 
     async def fs_list(self, machine_id: str, path: str) -> list[FsEntryInfo]: ...
 
@@ -346,6 +377,49 @@ class VirtaxAdapter:
     async def remove_network(self, network_id: str) -> None:
         await self._client.network.remove(network_id)
 
+    async def create_boot_disk_from_oci(
+        self,
+        image: str,
+        *,
+        name: str,
+        labels: Mapping[str, str],
+    ) -> DiskInfo:
+        disk = await self._client.disk.from_image(
+            image,
+            name=_sanitize_name(name),
+            labels=labels,
+            wait=True,
+        )
+        info = _to_disk_info(disk)
+        if info.failed is not None:
+            raise RuntimeError(f"OCI boot disk failed for {image}: {info.failed}")
+        return info
+
+    async def create_machine_from_disk(
+        self,
+        boot_disk_id: str,
+        *,
+        cpus: int,
+        memory_bytes: int,
+        command: Sequence[str],
+        isolated_network_id: str,
+        name: str,
+        labels: Mapping[str, str],
+    ) -> MachineInfo:
+        # Fresh empty machine with zero egress from packet #1
+        result = await self._client.machine.create(
+            virtax.FromOci(disk=boot_disk_id),
+            cpus=cpus,
+            memory=memory_bytes,
+            command=list(command),
+            devices=[virtax.NetDevice(name="eth0", network=isolated_network_id, egress=False)],
+            name=_sanitize_name(name),
+            labels=labels,
+            wait=True,
+        )
+        placed = getattr(result, "machine", result)
+        return _to_machine_info(placed)
+
     async def create_machine_from_point(
         self,
         point: PointInfo,
@@ -450,6 +524,34 @@ class VirtaxAdapter:
                     if len(buf) >= max_bytes:
                         break
         return bytes(buf)
+
+    async def fs_write(
+        self,
+        machine_id: str,
+        path: str,
+        data: bytes,
+        *,
+        mode: int = 0o644,
+    ) -> None:
+        chunk_size = 256 * 1024
+
+        async def _chunks() -> Any:
+            for offset in range(0, len(data), chunk_size):
+                yield data[offset : offset + chunk_size]
+
+        await self._client.fs.write(
+            machine_id,
+            path,
+            data if len(data) <= chunk_size else _chunks(),
+            mode=mode,
+            size=len(data),
+        )
+
+    async def fs_mkdir(self, machine_id: str, path: str, *, mode: int = 0o755) -> None:
+        try:
+            await self._client.fs.mkdir(machine_id, path, mode=mode)
+        except virtax.Conflict:
+            return
 
     async def fs_list(self, machine_id: str, path: str) -> list[FsEntryInfo]:
         entries: list[FsEntryInfo] = []

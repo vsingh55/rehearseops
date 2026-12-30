@@ -15,7 +15,7 @@ from rich.table import Table
 from rehearseops import __version__
 from rehearseops.config import RehearseOpsConfig, load_config
 from rehearseops.db import StateStore
-from rehearseops.engine import DrillOutcome, execute_drill
+from rehearseops.engine import DrillOutcome, execute_drill, execute_offsite_drill
 from rehearseops.models import RunKind, Verdict
 from rehearseops.proofs import generate_keypair, verify_proof_bundle
 from rehearseops.reaper import reap_orphans
@@ -45,10 +45,15 @@ def _print_outcome(outcome: DrillOutcome) -> None:
     table = Table(show_header=False, box=None)
     table.add_row("Run ID", outcome.run_id)
     table.add_row("Kind", outcome.kind.value)
+    table.add_row("Source Mode", outcome.source_mode)
     table.add_row("Target", outcome.target)
     table.add_row("Point ID", outcome.point_id or "—")
     rto = outcome.timings_ms.get("rto")
-    table.add_row("Clone RTO", f"{rto:.1f} ms" if rto is not None else "—")
+    table.add_row("RTO", f"{rto:.1f} ms" if rto is not None else "—")
+    if outcome.offsite_meta is not None:
+        table.add_row("Backup Kind", str(outcome.offsite_meta.get("kind")))
+        table.add_row("Backup SHA-256", str(outcome.offsite_meta.get("artifact_sha256")))
+        table.add_row("Encrypted", str(outcome.offsite_meta.get("encrypted")))
     delta_txt = f"{outcome.pool_delta_bytes} bytes" if outcome.pool_delta_bytes is not None else "—"
     table.add_row("Pool Delta", delta_txt)
     table.add_row("Cleanup Verified", str(outcome.cleanup_verified))
@@ -131,9 +136,15 @@ def verify(
     config: Annotated[Path, typer.Option("--config", "-c")] = Path("rehearseops.yaml"),
     target: Annotated[str | None, typer.Option("--target", "-t")] = None,
     point: Annotated[str | None, typer.Option("--point")] = None,
+    source: Annotated[
+        str, typer.Option("--source", help="Verification source: 'point' (default) or 'offsite'")
+    ] = "point",
     no_reap: Annotated[bool, typer.Option("--no-reap")] = False,
 ) -> None:
-    """Capture (or reuse) a Point, boot an air-gapped clone, verify probes, and sign proof."""
+    """Capture/reuse a Point OR restore an offsite backup into a fresh air-gapped microVM."""
+    if source not in ("point", "offsite"):
+        console.print("[red]Invalid --source: choose 'point' or 'offsite'.[/red]")
+        raise typer.Exit(code=2)
     cfg = load_config(config)
     tgt = cfg.get_target(target)
 
@@ -141,6 +152,15 @@ def verify(
         adapter = _make_adapter(cfg)
         try:
             with StateStore(cfg.db_path) as store:
+                if source == "offsite":
+                    return await execute_offsite_drill(
+                        adapter,
+                        store,
+                        cfg,
+                        tgt,
+                        reap_first=not no_reap,
+                        on_progress=lambda step, msg: console.print(f"[cyan][{step}][/cyan] {msg}"),
+                    )
                 return await execute_drill(
                     adapter,
                     store,

@@ -26,18 +26,23 @@ def _parse_host_port(spec: str, default_port: int) -> tuple[str, int]:
 
 
 def _tcp_probe_script(host: str, port: int, timeout_s: float) -> str:
-    # Works on any Linux with python3; falls back to nc if present (argv prevents shell injection)
+    # Works on Linux with python3, nc, or bash (/dev/tcp); argv/quoting prevents shell injection
     py_cmd = (
         "import socket,sys; "
         "s=socket.create_connection((sys.argv[1],int(sys.argv[2])),float(sys.argv[3])); "
         "s.close(); print('REACHABLE')"
     )
     qhost = shlex.quote(host)
+    secs = max(1, int(timeout_s))
+    bash_cmd = shlex.quote(f"exec 3<>/dev/tcp/{host}/{port}")
     return (
         "if command -v python3 >/dev/null 2>&1; then "
         f'python3 -c "{py_cmd}" {qhost} {port} {timeout_s:.1f} 2>/dev/null || echo BLOCKED; '
         "elif command -v nc >/dev/null 2>&1; then "
-        f"nc -z -w {max(1, int(timeout_s))} {qhost} {port} >/dev/null 2>&1 "
+        f"nc -z -w {secs} {qhost} {port} >/dev/null 2>&1 "
+        "&& echo REACHABLE || echo BLOCKED; "
+        "elif command -v bash >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then "
+        f"timeout {secs} bash -c {bash_cmd} >/dev/null 2>&1 "
         "&& echo REACHABLE || echo BLOCKED; "
         "else echo NO_PROBE_TOOL; fi"
     )
@@ -53,6 +58,17 @@ def _dns_probe_script(server: str, name: str, timeout_s: float) -> str:
         f"s.settimeout(float(sys.argv[2])); s.sendto({dns_pkt}, (sys.argv[1], 53)); "
         "s.recvfrom(512); print('REACHABLE')"
     )
+    perl_pkt = (
+        r'"\xaa\xbb\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00'
+        r'\x03www\x07example\x03com\x00\x00\x01\x00\x01"'
+    )
+    perl_cmd = (
+        "use Socket; $SIG{ALRM}=sub{exit 1}; alarm shift; my $h=shift; "
+        "socket(my $s,PF_INET,SOCK_DGRAM,getprotobyname('udp')) or exit 1; "
+        "my $i=inet_aton($h) or exit 1; "
+        f"send($s,{perl_pkt},0,pack_sockaddr_in(53,$i)) or exit 1; "
+        "my $r=''; defined(recv($s,$r,512,0)) or exit 1; print \"REACHABLE\\n\";"
+    )
     ns_timeout = max(1, int(timeout_s))
     qserver = shlex.quote(server)
     return (
@@ -61,6 +77,8 @@ def _dns_probe_script(server: str, name: str, timeout_s: float) -> str:
         "elif command -v nslookup >/dev/null 2>&1; then "
         f"nslookup -timeout={ns_timeout} {shlex.quote(name)} {qserver} "
         ">/dev/null 2>&1 && echo REACHABLE || echo BLOCKED; "
+        "elif command -v perl >/dev/null 2>&1; then "
+        f"perl -e {shlex.quote(perl_cmd)} {ns_timeout} {qserver} 2>/dev/null || echo BLOCKED; "
         "else echo NO_PROBE_TOOL; fi"
     )
 
@@ -160,11 +178,19 @@ async def verify_airgap(
         )
 
     async def _check_loopback() -> AirgapCheckResult:
+        perl_lo = (
+            "use Socket; socket(my $s,PF_INET,SOCK_STREAM,getprotobyname('tcp')) or exit 1; "
+            "bind($s,pack_sockaddr_in(0,inet_aton('127.0.0.1'))) or exit 1; "
+            'print "REACHABLE\\n";'
+        )
         script = (
             "# AIRGAP_CHECK:loopback\n"
             "if command -v python3 >/dev/null 2>&1; then "
             "python3 -c \"import socket; s=socket.socket(); s.bind(('127.0.0.1',0)); s.close(); "
-            "print('REACHABLE')\"; else echo REACHABLE; fi"
+            "print('REACHABLE')\"; "
+            "elif command -v perl >/dev/null 2>&1; then "
+            f"perl -e {shlex.quote(perl_lo)} 2>/dev/null || echo BLOCKED; "
+            "else echo REACHABLE; fi"
         )
         res = await adapter.exec_command(
             clone_id, ["sh", "-c", script], timeout_s=policy.timeout_s + 5.0

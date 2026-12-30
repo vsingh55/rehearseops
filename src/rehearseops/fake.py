@@ -253,6 +253,57 @@ class FakeVirtaxAdapter:
         if removed and removed.labels.get("rehearseops.ephemeral") == "true":
             self.removed_ephemeral_count += 1
 
+    async def create_boot_disk_from_oci(
+        self,
+        image: str,
+        *,
+        name: str,
+        labels: Mapping[str, str],
+    ) -> DiskInfo:
+        new_id = self._next("dsk")
+        info = DiskInfo(
+            id=new_id,
+            name=name,
+            size_bytes=10 * 1024 * 1024 * 1024,
+            ready=True,
+            failed=None,
+            labels=dict(labels),
+        )
+        self.disks[new_id] = info
+        if labels.get("rehearseops.ephemeral") == "true":
+            self.created_ephemeral_count += 1
+        return info
+
+    async def create_machine_from_disk(
+        self,
+        boot_disk_id: str,
+        *,
+        cpus: int,
+        memory_bytes: int,
+        command: Sequence[str],
+        isolated_network_id: str,
+        name: str,
+        labels: Mapping[str, str],
+    ) -> MachineInfo:
+        mch_id = self._next("mch")
+        nets = (
+            NetInfo(name="eth0", network_id=isolated_network_id, address="10.99.0.9", egress=False),
+        )
+        info = MachineInfo(
+            id=mch_id,
+            name=name,
+            phase="running",
+            cpus=cpus,
+            memory_bytes=memory_bytes,
+            nets=nets,
+            labels=dict(labels),
+        )
+        self.machines[mch_id] = info
+        self._clone_state[mch_id] = _FakeCloneState(files=dict(self.base_files))
+        if labels.get("rehearseops.ephemeral") == "true":
+            self.created_ephemeral_count += 1
+        return info
+
     async def create_machine_from_point(
         self,
         point: PointInfo,
@@ -368,6 +419,19 @@ class FakeVirtaxAdapter:
         if path not in state.files:
             raise FileNotFoundError(path)
         return state.files[path][:max_bytes]
+
+    async def fs_write(
+        self,
+        machine_id: str,
+        path: str,
+        data: bytes,
+        *,
+        mode: int = 0o644,
+    ) -> None:
+        self._clone_state[machine_id].files[path] = bytes(data)
+
+    async def fs_mkdir(self, machine_id: str, path: str, *, mode: int = 0o755) -> None:
+        return None
 
     async def fs_list(self, machine_id: str, path: str) -> list[FsEntryInfo]:
         state = self._clone_state[machine_id]
