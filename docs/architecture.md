@@ -1,24 +1,18 @@
 # RehearseOps Architecture
 
-## System Flow
+## System Topology
 
-```mermaid
-flowchart LR
-    P["Production MicroVM\n(egress=True, live RAM + DB)"] -->|"1. machine.capture(wait=True)"| PT["Point\n(CoW RAM + Disks)"]
-    G["Admission Guard\n(cluster.pool + totals + alive workers)"] -.->|"refuse if >= 85%"| PT
-    PT -->|"2. disk.copy (boot + data disks)"| DC["Ephemeral CoW Disk Copies"]
-    DC -->|"3. network.create + NetDevice(egress=False)"| CL["Air-Gapped Shadow Clone"]
-    CL -->|"4. Parallel Empirical Air-Gap\n(ext HTTP, TCP, DNS, prod IP, loopback)"| AG{"Isolated?"}
-    AG -->|"Breach → ABORT"| TD["Guaranteed Teardown\n(machine → disks → network)"]
-    AG -->|"5/5 Verified"| PR["5. Baseline Probes\n(HTTP, SQL, fs SHA-256, /proc/net/tcp)"]
-    PR -->|"verify mode"| TD
-    PR -->|"canary mode"| CMD["6. Candidate Upgrade / Migration"]
-    CMD --> POST["7. Post Probes + Diff Engine\n(fs, SQL, ports, HTTP Δ%)"]
-    POST --> TD
-    TD --> SG["8. Canonical JSON + SHA-256\n+ Ed25519 Signature"]
-    SG --> DB["SQLite (WAL) + Content-Addressed\nProof Bundle (.json, .sig, .md, .html)"]
-    DB --> UI["Local Dashboard\n(127.0.0.1:8787, zero JS, zero CDN)"]
-```
+![RehearseOps Full System Architecture](diagrams/rehearseops-architecture.svg)
+
+## Four Live-Verified Flows
+
+![RehearseOps Execution and Isolation Flows](diagrams/rehearseops-isolation-flows.svg)
+
+## Crash-Safe Lifecycle & Reaper Guardrails
+
+![RehearseOps Crash-Safe State Machine and SIGKILL Reaper](diagrams/rehearseops-lifecycle.svg)
+
+*Regenerate all three XML-validated SVGs with `python3 docs/diagrams/build_diagrams.py` (stdlib only).*
 
 ## Five Hard Systems Properties
 

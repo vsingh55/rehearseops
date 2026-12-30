@@ -1,0 +1,180 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1340" height="824" viewBox="0 0 1340 824" font-family="Inter, ui-sans-serif, system-ui, sans-serif">
+  <defs>
+    <linearGradient id="a_bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1120"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <marker id="a_arrowSky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="a_arrowIndigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#818cf8"/>
+    </marker>
+    <marker id="a_arrowEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#34d399"/>
+    </marker>
+    <marker id="a_arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#fbbf24"/>
+    </marker>
+    <marker id="a_arrowRose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#fb7185"/>
+    </marker>
+    <marker id="a_arrowSlate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#cbd5e1"/>
+    </marker>
+  </defs>
+  <rect width="1340" height="824" rx="16" fill="url(#a_bg)"/>
+  <text x="40" y="44" fill="#f8fafc" font-size="25" font-weight="700">RehearseOps — Full System Architecture (Virtax 0.1.27)</text>
+  <text x="40" y="69" fill="#cbd5e1" font-size="13.5" font-weight="500">CoW Live Point Clones (9.24s p50) • Encrypted Offsite Cold-DR (14.16s) • Empirical eBPF Air-Gap • Hosted.WhoIs + Guest Scrub • Ed25519 Proofs</text>
+
+  <!-- === Outer Virtax Cluster Container (drawn FIRST so internal arrows stay visible!) === -->
+  <rect x="504" y="96" width="796" height="534" rx="14" fill="#0f172a" stroke="#10b981" stroke-width="2.2"/>
+  <text x="526" y="124" fill="#a7f3d0" font-size="14" font-weight="700">VIRTAX 0.1.27 CLUSTER — SINGLE-NODE NESTED KVM (Ubuntu 24.04 • DKMS ABI 2 • 48 GiB Pool)</text>
+  <text x="526" y="143" fill="#cbd5e1" font-size="11.5">Control (:7400) • Worker (eBPF data plane + overlay) • Ingress (:7480) • Zero SSH keys or custom agents baked in</text>
+
+  <!-- === Connectors (drawn BEFORE inner opaque boxes/pills) === -->
+  <!-- Orchestrator -> Virtax Cluster -->
+  <path d="M 384 192 L 502 192" stroke="#38bdf8" stroke-width="2.6" fill="none" marker-end="url(#a_arrowSky)"/>
+  <!-- Orchestrator -> SQLite/Dashboard (left gutter) -->
+  <path d="M 82 288 L 82 329 L 212 329 L 212 652" stroke="#818cf8" stroke-width="1.8" stroke-dasharray="5,4" fill="none" marker-end="url(#a_arrowIndigo)"/>
+  <!-- Offsite -> Sandbox (wide gutter with pill!) -->
+  <path d="M 384 534 L 528 534" stroke="#fbbf24" stroke-width="2.5" stroke-dasharray="6,4" fill="none" marker-end="url(#a_arrowAmber)"/>
+  <!-- Prod -> Point (CoW capture) -->
+  <path d="M 696 288 L 696 314" stroke="#38bdf8" stroke-width="2.5" fill="none" marker-end="url(#a_arrowSky)"/>
+  <!-- Prod -> Broker (200 OK prod lease) -->
+  <path d="M 872 204 L 930 204" stroke="#34d399" stroke-width="2.4" fill="none" marker-end="url(#a_arrowEmerald)"/>
+  <!-- Local Registry -> Broker -->
+  <path d="M 1106 316 L 1106 290" stroke="#cbd5e1" stroke-width="1.8" stroke-dasharray="5,4" fill="none" marker-end="url(#a_arrowSlate)"/>
+  <!-- Point -> Sandbox (CoW disks) -->
+  <path d="M 696 396 L 696 424" stroke="#818cf8" stroke-width="2.6" fill="none" marker-end="url(#a_arrowIndigo)"/>
+  <!-- Sandbox -> Broker (403 DENIED, clean vertical gutter at x=902!) -->
+  <path d="M 872 478 L 902 478 L 902 258 L 930 258" stroke="#fb7185" stroke-width="2.3" stroke-dasharray="5,4" fill="none" marker-end="url(#a_arrowRose)"/>
+  <!-- Sandbox -> Blocked External Box -->
+  <path d="M 872 532 L 1034 532" stroke="#fb7185" stroke-width="2.2" stroke-dasharray="4,4" fill="none" marker-end="url(#a_arrowRose)"/>
+  <!-- Sandbox -> Teardown -->
+  <path d="M 696 612 L 696 650" stroke="#cbd5e1" stroke-width="2.3" fill="none" marker-end="url(#a_arrowSlate)"/>
+  <!-- Teardown -> SQLite/Dashboard -->
+  <path d="M 528 714 L 386 714" stroke="#38bdf8" stroke-width="2.4" fill="none" marker-end="url(#a_arrowSky)"/>
+  <!-- Teardown -> Proof Bundle (cleanup_verified included in signed bundle!) -->
+  <path d="M 872 714 L 926 714" stroke="#34d399" stroke-width="2.4" fill="none" marker-end="url(#a_arrowEmerald)"/>
+
+  <!-- === Top-Left: RehearseOps Runner === -->
+  <rect x="40" y="96" width="344" height="192" rx="12" fill="#0f172a" stroke="#38bdf8" stroke-width="2.2"/>
+  <text x="58" y="124" fill="#bae6fd" font-size="13.5" font-weight="700">REHEARSEOPS RUNNER (Python 3.15 + SDK)</text>
+  <rect x="58" y="138" width="308" height="32" rx="6" fill="#1e293b"/>
+  <text x="70" y="159" fill="#f8fafc" font-size="12">CLI: verify • canary • reap • retention • serve</text>
+  <rect x="58" y="176" width="308" height="32" rx="6" fill="#1e293b"/>
+  <text x="70" y="197" fill="#f8fafc" font-size="12">Admission Guard: pool &lt;85%, alive workers ≥1</text>
+  <rect x="58" y="214" width="308" height="32" rx="6" fill="#1e293b"/>
+  <text x="70" y="235" fill="#f8fafc" font-size="12">ClusterAdapter Protocol (Live + FakeVirtax)</text>
+  <rect x="58" y="252" width="308" height="24" rx="6" fill="#062c22"/>
+  <text x="70" y="268" fill="#a7f3d0" font-size="11.5" font-weight="600">Ed25519 Key (0600) • Policy YAML (Pydantic v2)</text>
+
+  <!-- === Mid-Left: Offsite Cold-DR Staging === -->
+  <rect x="40" y="370" width="344" height="242" rx="12" fill="#0f172a" stroke="#fbbf24" stroke-width="2.2"/>
+  <text x="58" y="398" fill="#fde68a" font-size="13.5" font-weight="700">OPTIONAL OFFSITE COLD-DR (--source offsite)</text>
+  <text x="58" y="418" fill="#cbd5e1" font-size="11.5">Restore VM NEVER holds cloud / S3 credentials</text>
+  <rect x="58" y="432" width="308" height="38" rx="6" fill="#1e293b"/>
+  <text x="70" y="456" fill="#f8fafc" font-size="12">• pg_dump_file (plain local SQL dump)</text>
+  <rect x="58" y="476" width="308" height="44" rx="6" fill="#1e293b"/>
+  <text x="70" y="496" fill="#f8fafc" font-size="12">• pg_dump_encrypted (AES-256-CBC / PBKDF2)</text>
+  <text x="70" y="512" fill="#fde68a" font-size="11">  key via 0600 file • EXIT-trapped shred</text>
+  <rect x="58" y="526" width="308" height="38" rx="6" fill="#1e293b"/>
+  <text x="70" y="550" fill="#f8fafc" font-size="12">• restic_repo (local / S3 / GCS / B2 / SFTP)</text>
+  <rect x="58" y="570" width="308" height="28" rx="6" fill="#1c1917" stroke="#fbbf24" stroke-width="1"/>
+  <text x="70" y="589" fill="#fef3c7" font-size="11.5" font-weight="600">SHA-256 verified BEFORE allocating VM disks</text>
+
+  <!-- === Main Container Contents: Virtax Cluster === -->
+
+  <!-- Prod MicroVM -->
+  <rect x="528" y="158" width="344" height="130" rx="10" fill="#111c2d" stroke="#38bdf8" stroke-width="1.8"/>
+  <text x="544" y="182" fill="#bae6fd" font-size="13" font-weight="700">PRODUCTION MICROVM (role=prod)</text>
+  <text x="544" y="204" fill="#f8fafc" font-size="12">• Postgres 16 + HTTP API (10,000 rows, v1)</text>
+  <text x="544" y="224" fill="#f8fafc" font-size="12">• egress = True (public net reachable)</text>
+  <text x="544" y="244" fill="#a7f3d0" font-size="12">• GuestService: rehearseops-scrub attached</text>
+  <text x="544" y="264" fill="#cbd5e1" font-size="11.5">• /run/rehearseops/lease.json kept intact</text>
+  <rect x="770" y="167" width="88" height="22" rx="11" fill="#064e3b"/>
+  <text x="814" y="182" text-anchor="middle" fill="#a7f3d0" font-size="10.5" font-weight="700">UNTOUCHED</text>
+
+  <!-- HostService Broker -->
+  <rect x="932" y="158" width="348" height="130" rx="10" fill="#1e293b" stroke="#34d399" stroke-width="1.8"/>
+  <text x="948" y="182" fill="#a7f3d0" font-size="13" font-weight="700">HOST EXTENSION LAYER (Static Go)</text>
+  <text x="948" y="204" fill="#f8fafc" font-size="12">• rehearseops-broker @ 169.254.170.2:80</text>
+  <text x="948" y="224" fill="#f8fafc" font-size="12">• Calls Hosted.WhoIs(remoteIP) via worker.sock</text>
+  <text x="948" y="246" fill="#34d399" font-size="11.5" font-weight="600">  prod → 200 OK (HMAC rxlease_…)</text>
+  <text x="948" y="266" fill="#fb7185" font-size="11.5" font-weight="600">  ephemeral clone → 403 DENIED (or sandbox)</text>
+
+  <!-- Local OCI Registry -->
+  <rect x="932" y="316" width="348" height="80" rx="10" fill="#1e293b" stroke="#64748b" stroke-width="1.4"/>
+  <text x="948" y="340" fill="#e2e8f0" font-size="12.5" font-weight="700">LOCAL OCI v2 REGISTRY (127.0.0.1:5000)</text>
+  <text x="948" y="361" fill="#cbd5e1" font-size="11.5">• rehearseops-broker (7.2 MB • CGO_ENABLED=0)</text>
+  <text x="948" y="381" fill="#cbd5e1" font-size="11.5">• rehearseops-scrub (6.4 MB • after-start-from-point)</text>
+
+  <!-- CoW Point & Disks -->
+  <rect x="528" y="316" width="344" height="80" rx="10" fill="#1e1b4b" stroke="#818cf8" stroke-width="1.8"/>
+  <text x="544" y="340" fill="#c7d2fe" font-size="13" font-weight="700">CoW POINT + ALL ATTACHED DISKS</text>
+  <text x="544" y="361" fill="#f8fafc" font-size="12">• Live RAM + PG16 capture: 604 ms p50</text>
+  <text x="544" y="381" fill="#e0e7ff" font-size="11.5">• disk.copy (boot + data): 634 ms • 320 MiB delta</text>
+
+  <!-- Ephemeral Air-Gapped Sandbox -->
+  <rect x="528" y="426" width="344" height="186" rx="10" fill="#172033" stroke="#fb7185" stroke-width="2.2"/>
+  <text x="544" y="450" fill="#fecdd3" font-size="13" font-weight="700">AIR-GAPPED SANDBOX (egress = False)</text>
+  <text x="544" y="468" fill="#cbd5e1" font-size="11">Isolated Net • labels: managed=true, ephemeral=true</text>
+  <rect x="544" y="478" width="312" height="28" rx="5" fill="#0f172a" stroke="#38bdf8" stroke-width="1"/>
+  <text x="556" y="497" fill="#bae6fd" font-size="11.5" font-weight="600">Gate 1: eBPF Air-Gap (5/5 blocked + lo OK)</text>
+  <rect x="544" y="512" width="312" height="28" rx="5" fill="#0f172a" stroke="#fb7185" stroke-width="1"/>
+  <text x="556" y="531" fill="#fecdd3" font-size="11.5" font-weight="600">Gate 2: Secret Scrub + 403 Lease Check (3/3)</text>
+  <rect x="544" y="546" width="312" height="28" rx="5" fill="#0f172a" stroke="#34d399" stroke-width="1"/>
+  <text x="556" y="565" fill="#a7f3d0" font-size="11.5" font-weight="600">Gate 3: Probes (HTTP, SQL, SHA-256, ports)</text>
+  <rect x="544" y="580" width="312" height="24" rx="5" fill="#0f172a" stroke="#818cf8" stroke-width="1"/>
+  <text x="556" y="596" fill="#e0e7ff" font-size="11.5">Canary: cmd → Post Probes → Diff (fs/SQL/Δ%)</text>
+
+  <!-- Blocked External Box -->
+  <rect x="1038" y="482" width="242" height="100" rx="10" fill="#2a1019" stroke="#fb7185" stroke-width="1.8" stroke-dasharray="5,4"/>
+  <text x="1159" y="508" text-anchor="middle" fill="#fecdd3" font-size="12.5" font-weight="700">BLOCKED BY eBPF</text>
+  <text x="1159" y="530" text-anchor="middle" fill="#ffe4e6" font-size="11.5">✗ Internet HTTP / TCP (:80, :443)</text>
+  <text x="1159" y="549" text-anchor="middle" fill="#ffe4e6" font-size="11.5">✗ External DNS (1.1.1.1:53)</text>
+  <text x="1159" y="568" text-anchor="middle" fill="#ffe4e6" font-size="11.5">✗ Prod MicroVM IP (:5432)</text>
+
+  <!-- Connector Pills (ZERO overlap!) -->
+  <rect x="396" y="176" width="94" height="32" rx="8" fill="#0b1120" stroke="#38bdf8" stroke-width="1.2"/>
+  <text x="443" y="190" text-anchor="middle" fill="#bae6fd" font-size="10.5" font-weight="600">gRPC API</text>
+  <text x="443" y="203" text-anchor="middle" fill="#cbd5e1" font-size="10">exec + fs</text>
+
+  <rect x="394" y="514" width="98" height="40" rx="8" fill="#0b1120" stroke="#fbbf24" stroke-width="1.3"/>
+  <text x="443" y="531" text-anchor="middle" fill="#fde68a" font-size="10.5" font-weight="700">fs.write()</text>
+  <text x="443" y="546" text-anchor="middle" fill="#fef3c7" font-size="10">cipher + 0600</text>
+
+  <rect x="875" y="193" width="54" height="22" rx="11" fill="#064e3b" stroke="#34d399" stroke-width="1.2"/>
+  <text x="902" y="208" text-anchor="middle" fill="#a7f3d0" font-size="10.5" font-weight="700">200 OK</text>
+
+  <rect x="910" y="467" width="84" height="22" rx="11" fill="#4c0519" stroke="#fb7185" stroke-width="1.2"/>
+  <text x="952" y="482" text-anchor="middle" fill="#fecdd3" font-size="10.5" font-weight="700">403 DENIED</text>
+
+  <rect x="916" y="521" width="92" height="22" rx="11" fill="#4c0519" stroke="#fb7185" stroke-width="1.2"/>
+  <text x="962" y="536" text-anchor="middle" fill="#fecdd3" font-size="10.5" font-weight="700">5/5 BLOCKED</text>
+
+  <!-- === Bottom Row: State/UI, Teardown, Proof Bundle === -->
+  <rect x="40" y="652" width="344" height="128" rx="12" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
+  <text x="58" y="680" fill="#bae6fd" font-size="13.5" font-weight="700">SQLITE WAL + LOCAL DASHBOARD</text>
+  <text x="58" y="704" fill="#f8fafc" font-size="12">• 127.0.0.1:8787 (FastAPI + Jinja2 + SVG)</text>
+  <text x="58" y="725" fill="#f8fafc" font-size="12">• Strict CSP: script-src 'none', zero CDN</text>
+  <text x="58" y="746" fill="#cbd5e1" font-size="11.5">• KPIs: Point vs Cold-DR RTO, Air-Gap,</text>
+  <text x="58" y="764" fill="#cbd5e1" font-size="11.5">  Secret Isolation, Orphans, JSON API</text>
+
+  <rect x="528" y="652" width="344" height="128" rx="12" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.8"/>
+  <text x="546" y="680" fill="#f8fafc" font-size="13.5" font-weight="700">TEARDOWN &amp; REAPER (CRASH-SAFE)</text>
+  <text x="546" y="704" fill="#f8fafc" font-size="12">• finally: machine → disks → network</text>
+  <text x="546" y="725" fill="#f8fafc" font-size="12">• SIGKILL tested: reap clears exact 3</text>
+  <text x="546" y="746" fill="#a7f3d0" font-size="11.5" font-weight="600">• Guard: managed=true &amp; ephemeral=true</text>
+  <text x="546" y="764" fill="#cbd5e1" font-size="11.5">• GFS retention keeps latest passing Point</text>
+
+  <rect x="928" y="652" width="372" height="128" rx="12" fill="#062c22" stroke="#34d399" stroke-width="2"/>
+  <text x="946" y="680" fill="#a7f3d0" font-size="13.5" font-weight="700">TAMPER-EVIDENT PROOF BUNDLE</text>
+  <text x="946" y="704" fill="#ecfdf5" font-size="12">• bundle.json (canonical SHA-256 ID)</text>
+  <text x="946" y="725" fill="#ecfdf5" font-size="12">• bundle.sig (Ed25519) + report.md/.html</text>
+  <text x="946" y="746" fill="#a7f3d0" font-size="11.5" font-weight="600">• Offline verify-proof (zero Virtax access)</text>
+  <text x="946" y="764" fill="#cbd5e1" font-size="11.5">• 1-byte flip → INVALID / TAMPERED</text>
+
+  <text x="40" y="804" fill="#94a3b8" font-size="11.5">Generated by docs/diagrams/build_diagrams.py • Single-host Point ≠ offsite DR — pair with --source offsite for 3-2-1 recovery proof.</text>
+</svg>

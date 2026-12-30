@@ -45,21 +45,13 @@ Small teams, self-hosters, and growing engineering orgs hit the same four operat
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    P["Prod MicroVM\n(egress=True, PG16 + API)"] -->|"1. machine.capture"| PT["Point\n(CoW RAM + Disks)"]
-    G["Pool Admission Guard"] -.->|"refuse if >= 85%"| PT
-    PT -->|"2. disk.copy (all disks)"| DC["CoW Disk Copies"]
-    DC -->|"3. isolated net + egress=False"| CL["Shadow Clone"]
-    CL -->|"4. Parallel Air-Gap Proof"| AG{"Blocked?"}
-    AG -->|"Breach → ABORT"| TD["Teardown\n(machine → disks → net)"]
-    AG -->|"5/5 Pass"| PR["5. Baseline Probes"]
-    PR -->|"canary"| CMD["6. Upgrade / SQL Migration"] --> POST["7. Post Probes + Diff"] --> TD
-    PR -->|"verify"| TD
-    TD --> SG["8. SHA-256 + Ed25519 Proof"] --> UI["Local Dashboard\n(127.0.0.1:8787)"]
-```
+![RehearseOps Full System Architecture](docs/diagrams/rehearseops-architecture.svg)
 
-See [docs/architecture.md](docs/architecture.md) and [docs/policy-reference.md](docs/policy-reference.md) for details.
+### 4 Live-Verified Execution & Isolation Flows
+
+![RehearseOps Execution and Isolation Flows](docs/diagrams/rehearseops-isolation-flows.svg)
+
+See [docs/architecture.md](docs/architecture.md) (including the crash-safe state machine & `SIGKILL` reaper diagram) and [docs/policy-reference.md](docs/policy-reference.md) for full details. Diagrams are reproducible via `python3 docs/diagrams/build_diagrams.py`.
 
 ---
 

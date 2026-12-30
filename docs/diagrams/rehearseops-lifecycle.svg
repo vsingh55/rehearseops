@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1220" height="400" viewBox="0 0 1220 400" font-family="Inter, ui-sans-serif, system-ui, sans-serif">
+  <defs>
+    <linearGradient id="l_bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1120"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <marker id="l_arrowSky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="l_arrowIndigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#818cf8"/>
+    </marker>
+    <marker id="l_arrowEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#34d399"/>
+    </marker>
+    <marker id="l_arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#fbbf24"/>
+    </marker>
+    <marker id="l_arrowRose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#fb7185"/>
+    </marker>
+    <marker id="l_arrowSlate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#cbd5e1"/>
+    </marker>
+  </defs>
+  <rect width="1220" height="400" rx="16" fill="url(#l_bg)"/>
+  <text x="40" y="44" fill="#f8fafc" font-size="24" font-weight="700">Crash-Safe State Machine &amp; SIGKILL Reaper Guardrails</text>
+  <text x="40" y="68" fill="#cbd5e1" font-size="13" font-weight="500">Every ephemeral ID is checkpointed to SQLite WAL immediately upon creation and removed in strict dependency order</text>
+
+  <!-- Connectors -->
+  <path d="M 164 132 L 194 132" stroke="#38bdf8" stroke-width="2.2" fill="none" marker-end="url(#l_arrowSky)"/>
+  <path d="M 332 132 L 362 132" stroke="#38bdf8" stroke-width="2.2" fill="none" marker-end="url(#l_arrowSky)"/>
+  <path d="M 508 132 L 538 132" stroke="#818cf8" stroke-width="2.2" fill="none" marker-end="url(#l_arrowIndigo)"/>
+  <path d="M 690 132 L 720 132" stroke="#34d399" stroke-width="2.2" fill="none" marker-end="url(#l_arrowEmerald)"/>
+  <path d="M 874 132 L 904 132" stroke="#34d399" stroke-width="2.2" fill="none" marker-end="url(#l_arrowEmerald)"/>
+  <path d="M 904 132 L 904 132" stroke="none" fill="none"/>
+
+  <!-- Fail-closed drop arrows to TEARING_DOWN, then TEARING_DOWN -> SIGN -->
+  <path d="M 614 160 L 614 227 L 718 227" stroke="#fb7185" stroke-width="2" stroke-dasharray="5,4" fill="none" marker-end="url(#l_arrowRose)"/>
+  <path d="M 797 160 L 797 194" stroke="#fb7185" stroke-width="2" stroke-dasharray="5,4" fill="none" marker-end="url(#l_arrowRose)"/>
+  <path d="M 979 160 L 979 194" stroke="#34d399" stroke-width="2.2" fill="none" marker-end="url(#l_arrowEmerald)"/>
+  <path d="M 1044 227 L 1137 227 L 1137 162" stroke="#34d399" stroke-width="2.2" fill="none" marker-end="url(#l_arrowEmerald)"/>
+
+  <!-- Top happy path states -->
+  <rect x="40" y="104" width="124" height="56" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.6"/>
+  <text x="102" y="128" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="700">INIT / ADMIT</text>
+  <text x="102" y="145" text-anchor="middle" fill="#bae6fd" font-size="10.5">pool &lt;85% + lock</text>
+
+  <rect x="194" y="104" width="138" height="56" rx="8" fill="#1e293b" stroke="#818cf8" stroke-width="1.6"/>
+  <text x="263" y="128" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="700">POINT / STAGE</text>
+  <text x="263" y="145" text-anchor="middle" fill="#c7d2fe" font-size="10.5">capture or sha256</text>
+
+  <rect x="362" y="104" width="146" height="56" rx="8" fill="#1e293b" stroke="#818cf8" stroke-width="1.6"/>
+  <text x="435" y="128" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="700">ALLOC + BOOT</text>
+  <text x="435" y="145" text-anchor="middle" fill="#c7d2fe" font-size="10.5">IDs saved in WAL</text>
+
+  <rect x="538" y="104" width="152" height="56" rx="8" fill="#172033" stroke="#fb7185" stroke-width="1.8"/>
+  <text x="614" y="128" text-anchor="middle" fill="#fecdd3" font-size="11.5" font-weight="700">AIRGAP VERIFY</text>
+  <text x="614" y="145" text-anchor="middle" fill="#ffe4e6" font-size="10.5">fail-closed 5/5</text>
+
+  <rect x="720" y="104" width="154" height="56" rx="8" fill="#172033" stroke="#fb7185" stroke-width="1.8"/>
+  <text x="797" y="128" text-anchor="middle" fill="#fecdd3" font-size="11.5" font-weight="700">SECRET ISOLATE</text>
+  <text x="797" y="145" text-anchor="middle" fill="#ffe4e6" font-size="10.5">403 + scrub (opt)</text>
+
+  <rect x="904" y="104" width="150" height="56" rx="8" fill="#1e293b" stroke="#34d399" stroke-width="1.6"/>
+  <text x="979" y="128" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="700">PROBE / DIFF</text>
+  <text x="979" y="145" text-anchor="middle" fill="#a7f3d0" font-size="10.5">verify or canary</text>
+
+  <rect x="1084" y="104" width="106" height="56" rx="8" fill="#062c22" stroke="#34d399" stroke-width="1.8"/>
+  <text x="1137" y="128" text-anchor="middle" fill="#a7f3d0" font-size="11.5" font-weight="700">SIGN &amp; DONE</text>
+  <text x="1137" y="145" text-anchor="middle" fill="#ecfdf5" font-size="10.5">Ed25519 proof</text>
+
+  <!-- Teardown & Reaper boxes -->
+  <rect x="720" y="196" width="324" height="62" rx="10" fill="#1e293b" stroke="#34d399" stroke-width="1.8"/>
+  <text x="882" y="221" text-anchor="middle" fill="#a7f3d0" font-size="13" font-weight="700">TEARING_DOWN (finally: runs before sign)</text>
+  <text x="882" y="242" text-anchor="middle" fill="#f8fafc" font-size="11.5">Strict order:  1. machine  →  2. disks  →  3. network</text>
+
+  <!-- SIGKILL / Reaper Safety Boundary -->
+  <rect x="40" y="286" width="600" height="84" rx="10" fill="#2a1019" stroke="#fb7185" stroke-width="1.8"/>
+  <text x="60" y="311" fill="#fecdd3" font-size="13" font-weight="700">HARD CRASH (kill -9 / SIGKILL) → rehearseops reap</text>
+  <text x="60" y="333" fill="#ffe4e6" font-size="11.5">• Live tested Dec 30: killed mid-drill → listed exact 3 orphaned resources</text>
+  <text x="60" y="352" fill="#ffe4e6" font-size="11.5">• Skips active heartbeating PID locks • Deletes in order → 0 orphans left</text>
+
+  <rect x="668" y="286" width="522" height="84" rx="10" fill="#062c22" stroke="#34d399" stroke-width="1.8"/>
+  <text x="688" y="311" fill="#a7f3d0" font-size="13" font-weight="700">REAPER SAFETY INVARIANT (NEVER TOUCHES PROD)</text>
+  <text x="688" y="333" fill="#ecfdf5" font-size="11.5">• MUST have BOTH labels: rehearseops.managed=true AND ephemeral=true</text>
+  <text x="688" y="352" fill="#ecfdf5" font-size="11.5">• Missing either label? Ignored unconditionally (prod, Points, user VMs)</text>
+</svg>
